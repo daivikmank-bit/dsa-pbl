@@ -161,3 +161,13 @@ def test_admin_endpoints():
     assert d["result"]["bst"]["height"] == 199
     body(client.get("/admin/trains"))
     body(client.get("/admin/network"))
+
+
+def test_bench_endpoint():
+    res = body(client.get("/bench"))["result"]
+    names = [r["structure"] for r in res["complexity"]]
+    assert "Segment tree (lazy, max/min)" in names and "B+ tree (order 4)" in names
+    for row in res["complexity"]:
+        assert row["file"].startswith("core/") and row["operations"]
+    if res["bench"] is not None:
+        assert {b["id"] for b in res["bench"]["benchmarks"]} >= {"hash", "avl", "segment", "fenwick"}

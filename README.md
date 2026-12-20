@@ -11,7 +11,8 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 | `engine/`  | Search, Inventory, Allocation, Fare, Booking, Waitlist services |
 | `api/`     | FastAPI app and routers (`/docs` for the API explorer)        |
 | `data/`    | Seed JSON: 40 stations, 69 tracks, 25 trains, fare rules, 3,000 bookings, demo scenarios |
-| `scripts/` | `generate_seed.py` (seed 42; `--bookings` also writes bookings + demo scenarios), `cli.py` |
+| `scripts/` | `generate_seed.py` (seed 42; `--bookings` also writes bookings + demo scenarios), `bench.py`, `cli.py` |
+| `docs/`    | [Demo day script and checklist](docs/demo_day.md), [complexity table](docs/complexity_table.md), [benchmarks](docs/benchmarks.md) |
 | `tests/`   | pytest + hypothesis                                           |
 | `web/`     | React + Vite + TypeScript UI with the DS Inspector drawer     |
 
@@ -28,6 +29,8 @@ cd web && npm install && npm run dev   # UI on http://localhost:5173 (calls /api
 
 .venv/bin/python scripts/generate_seed.py --bookings   # regenerate data/ (same output every time)
 curl -X POST localhost:8000/demo/reset              # back to the seeded state before a demo
+
+.venv/bin/python scripts/bench.py      # timings at 1k/10k/100k -> data/bench_results.json + docs/ (~10 s)
 ```
 
 The API loads `data/bookings_seed.json` at start-up (about 1 s). `GET /demo/scenarios`
@@ -62,6 +65,11 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
   chart, B+ tree range scan, platform timeline on interval trees, track blocking with DFS,
   AVL vs BST train index, zone tree, undo stack); berth picking from the coach map;
   3,000 seeded bookings and the scripted demo (`tests/engine/test_demo_script.py`)
+- [x] Week 6: `scripts/bench.py` (each structure vs a plain-list version at 1k/10k/100k, AVL vs
+  BST on sorted inserts), Complexity screen with log-scale charts and a printable table,
+  [demo day script and checklist](docs/demo_day.md)
+- [ ] Still for people, not code: rehearse three times, record the backup video, print the
+  complexity table, re-run `bench.py` on the demo laptop
 
 ## Notes for the viva
 

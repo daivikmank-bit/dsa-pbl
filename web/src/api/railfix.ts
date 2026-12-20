@@ -334,3 +334,40 @@ export const adminApi = {
   undo: () => apiPost<{ undone: string; remaining: string[] }>('/admin/undo'),
   history: () => apiGet<string[]>('/admin/history'),
 }
+
+export interface ComplexityRow {
+  structure: string
+  file: string
+  used_for: string
+  operations: string
+  space: string
+}
+
+export interface BenchRow {
+  n: number
+  build_ms: number | null
+  op_us: number
+  naive_us: number | null
+}
+
+export interface BenchResult {
+  generated: string
+  machine: string
+  sizes: number[]
+  queries: number
+  benchmarks: {
+    id: string
+    name: string
+    op: string
+    complexity: string
+    naive: string
+    note: string | null
+    rows: BenchRow[]
+    growth: { from: number; to: number; measured: number | null; expected: number; naive_to: number | null; naive_measured: number | null; naive_expected: number }
+  }[]
+  sorted_inserts: { n: number; avl_ms: number; bst_ms: number; avl_height: number; bst_height: number }[]
+}
+
+export const benchApi = {
+  get: () => apiGet<{ complexity: ComplexityRow[]; bench: BenchResult | null }>('/bench'),
+}

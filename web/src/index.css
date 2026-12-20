@@ -232,3 +232,24 @@ tr.moved, li.moved { animation: flash 1.6s ease-out; }
 .zone-tree .link { padding: 1px 0; }
 .zone-tree .on-path { font-weight: 700; }
 details summary { cursor: pointer; margin: 8px 0; }
+
+/* Complexity screen */
+.bench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 14px; }
+.bench-card h2 { font-size: 16px; margin: 0 0 4px; }
+.bench-card .bigo { color: var(--accent); background: #eef3fb; padding: 1px 6px; border-radius: 4px; margin-left: 4px; }
+.bench-card .axis { font-size: 10px; fill: var(--muted); }
+.bench-card .gridline { stroke: #eceae4; }
+.bench-card table.fare { min-width: 0; width: 100%; }
+.bench-card table.fare th { text-align: left; font-size: 12px; color: var(--muted); padding: 4px 8px; }
+.ctable { border-collapse: collapse; width: 100%; font-size: 14px; }
+.ctable th { text-align: left; font-size: 12px; color: var(--muted); border-bottom: 2px solid var(--line); padding: 6px 8px; }
+.ctable td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+
+@media print {
+  .topbar, .inspector, .no-print, footer { display: none !important; }
+  .layout { padding-right: 0; }
+  main { padding: 0; }
+  .panel { border: 0; padding: 0; }
+  .ctable { font-size: 10.5px; }
+  .ctable td, .ctable th { padding: 3px 5px; }
+}

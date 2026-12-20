@@ -4,6 +4,7 @@ import InspectorDrawer from './inspector/InspectorDrawer'
 import Admin from './screens/Admin'
 import Booking from './screens/Booking'
 import Coach from './screens/Coach'
+import Complexity from './screens/Complexity'
 import Pnr from './screens/Pnr'
 import Results from './screens/Results'
 import Search from './screens/Search'
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/tatkal', label: 'Tatkal Arena' },
   { to: '/pnr', label: 'PNR' },
   { to: '/admin', label: 'Admin' },
+  { to: '/complexity', label: 'Complexity' },
 ]
 
 export default function App() {
@@ -43,6 +45,7 @@ export default function App() {
             <Route path="/tatkal" element={<TatkalArena />} />
             <Route path="/pnr" element={<Pnr />} />
             <Route path="/admin" element={<Admin />} />
+            <Route path="/complexity" element={<Complexity />} />
             <Route path="*" element={<Navigate to="/search" replace />} />
           </Routes>
         </main>
