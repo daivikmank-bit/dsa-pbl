@@ -8,12 +8,22 @@ Train numbers, names, timings and fares are made up ("sample data").
 
 Train 20601 is the hand-written demo train: Delhi -> Bengaluru via Bhopal
 and Pune, used for the "one berth, two tickets" demo.
-(bookings_seed.json is added in week 3, once BookingService exists.)
+
+    python scripts/generate_seed.py --bookings
+
+also books about 3,000 tickets over 14 days through the real engine and saves
+them to bookings_seed.json (loaded by POST /demo/reset), and writes
+demo_scenarios.json with the exact train, date, berth and PNR for each step
+of the demo script. Coach S3 of the demo train on the demo date is kept empty
+so the "one berth, two tickets" step always starts clean, and 2A of that run is
+filled with RAC and waitlisted passengers for the cancellation step.
 """
 
+import datetime as dt
 import json
 import pathlib
 import random
+import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 DATA = ROOT / "data"
@@ -128,6 +138,115 @@ def build_train(number, name, ttype, route, dep, runs_on, tracks, rnd):
             "runs_on": runs_on or DAYS, "stops": stops}
 
 
+DEMO_TRAIN, DEMO_DATE = "20601", "2027-01-15"
+FIRST_DAY, DAYS_SEEDED, TARGET = dt.date(2027, 1, 8), 14, 3000
+FIRST = ["Aarav", "Vivaan", "Aditya", "Vihaan", "Arjun", "Sai", "Reyansh", "Krishna", "Ishaan", "Rohan",
+         "Ananya", "Diya", "Aadhya", "Saanvi", "Pari", "Myra", "Anika", "Navya", "Kavya", "Meera",
+         "Rahul", "Priya", "Suresh", "Lakshmi", "Imran", "Fatima", "Joseph", "Mary", "Gurpreet", "Harpreet"]
+LAST = ["Sharma", "Patel", "Reddy", "Iyer", "Nair", "Das", "Singh", "Khan", "Mehta", "Joshi",
+        "Kulkarni", "Banerjee", "Menon", "Gupta", "Rao", "Pillai", "Sen", "Verma", "Fernandes", "Gill"]
+
+
+def person(rnd, female=None):
+    age = rnd.choice([rnd.randint(18, 59)] * 6 + [rnd.randint(60, 82), rnd.randint(4, 17)])
+    gender = ("F" if female else "M") if female is not None else rnd.choice("MF")
+    return {"name": f"{rnd.choice(FIRST)} {rnd.choice(LAST)}", "age": age, "gender": gender,
+            "pref": rnd.choice([None, None, None, "LB", "UB", "SL"])}
+
+
+def generate_bookings():
+    sys.path.insert(0, str(ROOT))
+    from engine.system import RailFix
+
+    rnd = random.Random(42)
+    rf = RailFix(DATA)
+    demo = rf.catalog.train(DEMO_TRAIN)
+    sbc = demo.stop_index.get("SBC")
+    # keep S3 of the demo run empty: hold it while seeding, release afterwards
+    s3 = 2
+    for b in range(1, 73):
+        rf.inventory.hold(DEMO_TRAIN, DEMO_DATE, "SL", 0, sbc, s3, b)
+
+    # the cancellation demo: fill 2A on the demo run, then RAC and waitlist
+    two_a = []
+    for k in range(48):
+        b, _ = rf.booking.book(DEMO_TRAIN, DEMO_DATE, "NDLS", "SBC", "2A", [person(rnd)])
+        two_a.append(b["pnr"])
+    waiting = []
+    for quota, female, age in [("GN", None, None), ("GN", None, None), ("LD", True, None), ("SS", None, 67)]:
+        p = person(rnd, female)
+        if age:
+            p["age"] = age
+        b, _ = rf.booking.book(DEMO_TRAIN, DEMO_DATE, "NDLS", "SBC", "2A", [p], quota=quota)
+        waiting.append({"pnr": b["pnr"], "status": b["passengers"][0]["current"], "quota": quota})
+
+    trains = rf.catalog.all_trains()
+    made = len(two_a) + len(waiting)
+    tries = 0
+    while made < TARGET and tries < TARGET * 3:
+        tries += 1
+        day = FIRST_DAY + dt.timedelta(days=rnd.randrange(DAYS_SEEDED))
+        train = rnd.choice(trains)
+        i = rnd.randrange(train.segments)
+        j = rnd.randrange(i + 1, train.segments + 1)
+        start = day
+        travel = start + dt.timedelta(days=train.dep_day(i))
+        if not train.runs_from_origin_on(start):
+            continue
+        cls = rnd.choice(list(train.classes))
+        quota = rnd.choice(["GN"] * 8 + ["SS", "LD"])
+        n = rnd.choice([1, 1, 1, 2, 2, 3, 4])
+        people = [person(rnd, True if quota == "LD" else None) for _ in range(n)]
+        if quota == "SS":
+            for p in people:
+                p["age"] = max(p["age"], 60 + rnd.randrange(20))
+        prefs = {"CC": ["W", "A", None], "1A": ["LB", "UB", None], "2A": ["LB", "UB", "SL", None]}
+        if cls in prefs:
+            for p in people:
+                p["pref"] = rnd.choice(prefs[cls])
+        rf.booking.book(train.number, travel, train.stops[i]["code"], train.stops[j]["code"], cls, people,
+                        quota=quota, tatkal=rnd.random() < 0.15, together=n > 1 and rnd.random() < 0.5)
+        made += 1
+
+    for b in range(1, 73):
+        rf.inventory.release(DEMO_TRAIN, DEMO_DATE, "SL", 0, sbc, s3, b)
+    records = rf.booking.export()
+    (DATA / "bookings_seed.json").write_text(json.dumps({"seed": 42, "first_day": FIRST_DAY.isoformat(),
+                                                         "days": DAYS_SEEDED, "bookings": records}) + "\n")
+    scenarios = {
+        "seed": 42,
+        "date": DEMO_DATE,
+        "note": "Everything here is reproducible after POST /demo/reset.",
+        "steps": [
+            {"time": "1:00", "screen": "Search", "action": "Type 'Ben', then the typo 'Bengalru'",
+             "data": {"prefix": "Ben", "typo": "Bengalru", "expect": "SBC"}},
+            {"time": "1:45", "screen": "Results", "action": "Connecting routes ASR -> MYS: Fastest, Cheapest, Fewest changes",
+             "data": {"from": "ASR", "to": "MYS"}},
+            {"time": "2:30", "screen": "Coach", "action": "Sell S3-12 NDLS->PUNE, then PUNE->SBC on the same berth",
+             "data": {"train": DEMO_TRAIN, "date": DEMO_DATE, "coach": "S3", "berth": 12,
+                      "first": ["NDLS", "PUNE"], "second": ["PUNE", "SBC"],
+                      "second_travel_date": (dt.date.fromisoformat(DEMO_DATE) + dt.timedelta(days=1)).isoformat()}},
+            {"time": "3:30", "screen": "Booking", "action": "Seat my family together (4), one passenger aged 65",
+             "data": {"train": DEMO_TRAIN, "date": DEMO_DATE, "from": "NDLS", "to": "SBC", "class": "SL",
+                      "passengers": [{"name": "Asha", "age": 65, "gender": "F"}, {"name": "Ravi", "age": 38, "gender": "M"},
+                                     {"name": "Meera", "age": 35, "gender": "F"}, {"name": "Kiran", "age": 9, "gender": "M"}]}},
+            {"time": "4:15", "screen": "Booking", "action": "Go forward two steps, press Back, show the fare breakdown",
+             "data": {"train": DEMO_TRAIN, "class": "3A", "from": "NDLS", "to": "PUNE", "date": DEMO_DATE}},
+            {"time": "5:00", "screen": "Tatkal Arena", "action": "10,000 users + 200 bots, both modes",
+             "data": {"users": 10000, "bots": 200, "seats": 400, "seed": 42, "server_rps": 50}},
+            {"time": "6:15", "screen": "PNR", "action": "Cancel a confirmed 2A ticket on the demo run; RAC and waitlist move up",
+             "data": {"cancel_pnr": two_a[0], "waiting": waiting, "train": DEMO_TRAIN, "start_date": DEMO_DATE, "class": "2A"}},
+            {"time": "7:00", "screen": "Admin", "action": "Block ASR-CDG; bookings 2027-01-10..2027-01-20; add a train",
+             "data": {"block": ["ASR", "CDG"], "range": ["2027-01-10", "2027-01-20"],
+                      "new_train": {"number": "20699", "name": "Demo Link Express", "type": "Express",
+                                    "route": ["NDLS", "AGC", "VGLJ", "BPL"], "departs": "07:00"}}},
+            {"time": "7:45", "screen": "Complexity", "action": "Benchmark charts from scripts/bench.py", "data": {}},
+        ],
+    }
+    (DATA / "demo_scenarios.json").write_text(json.dumps(scenarios, indent=2) + "\n")
+    print(f"wrote {len(records)} bookings and {len(scenarios['steps'])} demo steps")
+
+
 def main():
     rnd = random.Random(42)
     tracks = {frozenset((t["a"], t["b"])): t
@@ -136,6 +255,8 @@ def main():
     (DATA / "trains.json").write_text(json.dumps({"trains": trains}, indent=2) + "\n")
     (DATA / "fare_rules.json").write_text(json.dumps(FARE_RULES, indent=2) + "\n")
     print(f"wrote {len(trains)} trains and {len(FARE_RULES['classes'])} fare rules")
+    if "--bookings" in sys.argv:
+        generate_bookings()
 
 
 if __name__ == "__main__":
