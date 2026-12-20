@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { storyApi, type Booking, type StoryChapter, type StoryStep } from '../api/railfix'
 import { useSettings } from '../app/Settings'
@@ -267,40 +267,47 @@ export default function Story() {
   const [params, setParams] = useSearchParams()
   const [chapters, setChapters] = useState<StoryChapter[]>([])
   const [step, setStep] = useState<StoryStep | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState('')
+  // A request is identified by chapter + run count (Restart on chapter 0 runs it again). busy and the
+  // error are derived from which request has finished, so the effect below never sets state up front.
+  const [runs, setRuns] = useState(0)
+  const [finished, setFinished] = useState('')
+  const [err, setErr] = useState<{ key: string; msg: string } | null>(null)
   const { dev, set } = useSettings()
   const { show, setOpen } = useInspector()
-  const n = Math.max(0, Number(params.get('ch') ?? 0) || 0)
+  const raw = Math.max(0, Number(params.get('ch') ?? 0) || 0)
+  const n = chapters.length ? Math.min(raw, chapters.length - 1) : raw   // ?ch=99 shows the last chapter
+  const key = `${n}:${runs}`
+  const busy = chapters.length > 0 && finished !== key
 
-  // the story is told through the inspector, so make sure it is on screen
+  // The story is told through the inspector, so Developer Mode is switched on while it is open,
+  // and back off on leaving if it was off before.
   useEffect(() => {
-    if (!dev) set({ dev: true })
+    const turnedOn = !dev
+    if (turnedOn) set({ dev: true })
     setOpen(true)
+    return () => { if (turnedOn) set({ dev: false }) }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    storyApi.chapters().then((r) => setChapters(r.result)).catch((e) => setErr(String(e.message ?? e)))
+    storyApi.chapters().then((r) => setChapters(r.result))
+      .catch((e) => setErr({ key: 'chapters', msg: String(e.message ?? e) }))
   }, [])
 
-  const latest = useRef(0)
-  const load = useCallback(async (k: number) => {
-    const ticket = ++latest.current   // only the newest request may update the screen
-    setBusy(true)
-    setErr('')
-    try {
-      const r = await storyApi.run(k)
-      if (ticket !== latest.current) return
-      setStep(r.result)
-      show(r.inspector, { ...r.result.explain, chapter: `${k + 1} · ${r.result.title}` })
-    } catch (e) {
-      if (ticket === latest.current) setErr(String((e as Error).message ?? e))
-    } finally {
-      if (ticket === latest.current) setBusy(false)
-    }
-  }, [show])
+  useEffect(() => {
+    if (!chapters.length) return            // wait for the chapter list, so n is clamped first
+    let live = true                         // only the newest request may update the screen
+    storyApi.run(n)
+      .then((r) => {
+        if (!live) return
+        setStep(r.result)
+        show(r.inspector, { ...r.result.explain, chapter: `${n + 1} · ${r.result.title}` })
+      })
+      .catch((e) => { if (live) setErr({ key, msg: String((e as Error).message ?? e) }) })
+      .finally(() => { if (live) setFinished(key) })
+    return () => { live = false }
+  }, [key, chapters.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(n) }, [n, load])
+  const message = err && (err.key === key || err.key === 'chapters') ? err.msg : ''
 
   const go = useCallback((k: number) => {
     if (k < 0 || (chapters.length && k >= chapters.length)) return
@@ -326,7 +333,7 @@ export default function Story() {
           <span className="sign">Story demo <span className="mono">20601 · NDLS → SBC · 5 Mar 2027</span></span>
           <h1>The Sharmas go to Bengaluru</h1>
         </div>
-        <button className="btn-sm btn-ghost" onClick={() => (n === 0 ? load(0) : go(0))} disabled={busy}>↺ Restart</button>
+        <button className="btn-sm btn-ghost" onClick={() => (n === 0 ? setRuns((r) => r + 1) : go(0))} disabled={busy}>↺ Restart</button>
       </header>
       <p className="muted small">Delhi → Bengaluru, from the first keystroke to the ticket. The DS Inspector on the right shows how each step is solved. Use <kbd>←</kbd> <kbd>→</kbd>.</p>
 
@@ -341,7 +348,7 @@ export default function Story() {
         ))}
       </ol>
 
-      {err && <p className="error">{err}</p>}
+      {message && <p className="error">{message}</p>}
 
       <section className={`panel story-panel ${busy ? 'busy' : ''}`} aria-live="polite">
         {step && (
@@ -356,7 +363,7 @@ export default function Story() {
             <Stage s={step} />
           </>
         )}
-        {!step && !err && <p className="muted">Setting up the train…</p>}
+        {!step && !message && <p className="muted">Setting up the train…</p>}
       </section>
 
       <nav className="story-nav">

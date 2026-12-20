@@ -234,7 +234,7 @@ class EdgeCaseService:
         b, hold_b = self._session_to_review(date, "NDLS", "SBC", "1A", [_pax("Bela", 29, "F")])
         heap_insp = bk.hold_inspector("holds waiting to expire")
         # Arjun closes the tab. Ten minutes pass (simulated: expire as of now + HOLD_SECONDS).
-        expired = bk.expire_holds(now=bk.clock() + HOLD_SECONDS + 1)
+        expired = bk.expire_holds(now=bk.clock() + HOLD_SECONDS + 1, only={a, b})
         bk.back(b)
         st, _ = bk.push_step(b, "review", {})
         hold_b2 = st["review"]["hold"]
