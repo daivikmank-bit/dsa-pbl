@@ -8,10 +8,10 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 | Folder     | What                                                          |
 | ---------- | ------------------------------------------------------------- |
 | `core/`    | Hand-written data structures (the graded part) + `tracer.py`  |
-| `engine/`  | Catalog, SearchService, InventoryService (more in week 3)     |
-| `api/`     | FastAPI routers (week 3)                                      |
+| `engine/`  | Search, Inventory, Allocation, Fare, Booking, Waitlist services |
+| `api/`     | FastAPI app and routers (`/docs` for the API explorer)        |
 | `data/`    | Seed JSON: 40 stations, 69 tracks, 25 trains, fare rules      |
-| `scripts/` | `generate_seed.py` (trains + fare rules, seed 42)             |
+| `scripts/` | `generate_seed.py` (trains + fare rules, seed 42), `cli.py`    |
 | `tests/`   | pytest + hypothesis                                           |
 | `web/`     | React + Vite + TypeScript UI with the DS Inspector drawer     |
 
@@ -21,7 +21,10 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/pytest            # all tests
 
-cd web && npm install && npm run dev   # UI on http://localhost:5173
+.venv/bin/uvicorn api.main:app --reload     # API on http://localhost:8000 (docs at /docs)
+cd web && npm install && npm run dev   # UI on http://localhost:5173 (calls /api -> :8000)
+
+.venv/bin/python scripts/cli.py demo   # book -> waitlist -> cancel -> promote, in the terminal
 ```
 
 ## Rules for `core/`
@@ -40,9 +43,22 @@ cd web && npm install && npm run dev   # UI on http://localhost:5173
   n-ary tree, shunting-yard + expression tree; graph, Dijkstra, BFS, DFS, Floyd–Warshall;
   seat-group backtracking; trains + fare seed; SearchService (autocomplete, direct trains,
   connecting routes) and InventoryService (segment-wise berths, best fit, double-booking test)
-- [ ] Week 3: Allocation, Fare, Booking, Waitlist services; API routers; first screens wired
+- [x] Week 3: AllocationService (lower-berth min-heap, group backtracking), FareService
+  (expression tree, Floyd–Warshall), BookingService (PNR hash table, B+ tree by date, Fenwick
+  per day, booking sessions on a stack), WaitlistService (RAC queue, quota max-heap, general
+  queue, segment-wise promotion); FastAPI routers for stations, trains, coach, routes, booking,
+  PNR, waitlist, demo reset; Search, Results and Coach screens wired to the API
+- [ ] Week 4: Booking flow and PNR/waitlist screens; Inspector renderers; Tatkal simulator; admin
 
 ## Notes for the viva
+
+- A train "run" is identified by the date it left its origin. Boarding at Pune on the 16th
+  can be the same run as boarding at Delhi on the 15th; inventory and waitlists are kept
+  per run, so both passengers compete for the same berths.
+- Promotion is segment-wise: a waiting passenger whose stretch does not fit the freed berth
+  is skipped, not blocking those behind (see `test_segment_wise_promotion_...`).
+- RAC is a capped count of waiting passengers (2 per Sleeper/3A coach, 1 per 2A coach);
+  RailFix does not model two passengers sharing a side-lower berth.
 
 - The segment tree's `query_max` is a fast O(log n) sold-out check. Free seats can be
   fragmented (berth A sold for the first half, berth B for the second), so a count below

@@ -1,0 +1,126 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from api.main import app
+
+client = TestClient(app)
+TRAIN, DATE = "20601", "2027-01-15"
+
+
+@pytest.fixture(autouse=True)
+def reset():
+    assert client.post("/demo/reset").status_code == 200
+
+
+def body(r, status=200):
+    assert r.status_code == status, r.text
+    data = r.json()
+    if status == 200:
+        assert set(data) == {"result", "inspector"}
+    return data
+
+
+def inspectors(data):
+    i = data["inspector"]
+    return i if isinstance(i, list) else [i]
+
+
+def test_stations_and_suggest():
+    d = body(client.get("/stations"))
+    assert len(d["result"]["stations"]) == 40 and d["result"]["tracks"]
+    d = body(client.get("/stations/suggest", params={"q": "ben"}))
+    assert d["result"]["stations"][0]["code"] == "SBC" and d["inspector"]["structure"] == "trie"
+    body(client.get("/stations/suggest", params={"q": ""}), 422)
+
+
+def test_train_search_with_first_after():
+    d = body(client.get("/trains/search", params={"from": "ndls", "to": "BPL", "date": DATE,
+                                                  "sort": "departure", "after": "19:00"}))
+    rows = d["result"]["trains"]
+    assert rows and d["result"]["first_after"] is not None
+    structures = [i["structure"] for i in inspectors(d)]
+    assert structures == ["merge_sort", "binary_search", "segment_tree"]
+    body(client.get("/trains/search", params={"from": "NDLS", "to": "XXX", "date": DATE}), 404)
+    body(client.get("/trains/search", params={"from": "NDLS", "to": "BPL", "date": DATE, "sort": "x"}), 400)
+
+
+def test_train_and_coach_view():
+    d = body(client.get(f"/trains/{TRAIN}"))
+    assert d["result"]["stops"][0]["code"] == "NDLS" and d["inspector"]["structure"] == "linked_list"
+    d = body(client.get(f"/trains/{TRAIN}/coach/S3", params={"date": DATE, "from": "NDLS", "to": "PUNE"}))
+    v = d["result"]
+    assert v["coach"] == "S3" and len(v["berths"]) == 72 and v["free"] == 6 * 72
+    assert {i["structure"] for i in inspectors(d)} == {"segment_tree", "seat_matrix"}
+    body(client.get(f"/trains/{TRAIN}/coach/Z9", params={"date": DATE, "from": "NDLS", "to": "PUNE"}), 404)
+    body(client.get(f"/trains/{TRAIN}/coach/S3", params={"date": DATE, "from": "SBC", "to": "NDLS"}), 400)
+
+
+def test_routes_modes():
+    for mode, structure in [("fastest", "dijkstra"), ("cheapest", "dijkstra"), ("fewest_changes", "bfs")]:
+        d = body(client.get("/routes", params={"from": "ASR", "to": "MYS", "mode": mode}))
+        assert d["result"]["path"][0] == "ASR" and d["inspector"]["structure"] == structure
+    body(client.get("/routes", params={"from": "ASR", "to": "MYS", "mode": "scenic"}), 422)
+
+
+def test_booking_session_flow():
+    sid = body(client.post("/booking/start"))["result"]["id"]
+    train = {"train": TRAIN, "from": "NDLS", "to": "PUNE", "date": DATE, "class": "SL"}
+    d = body(client.post(f"/booking/{sid}/step", json={"kind": "train", "data": train}))
+    assert d["result"]["step"] == "passengers" and d["inspector"]["structure"] == "stack"
+    people = {"passengers": [{"name": "Asha", "age": 65, "gender": "F"},
+                             {"name": "Ravi", "age": 38, "gender": "M", "pref": "UB"}]}
+    body(client.post(f"/booking/{sid}/step", json={"kind": "passengers", "data": people}))
+    d = body(client.post(f"/booking/{sid}/back"))
+    assert d["result"]["step"] == "passengers"
+    body(client.post(f"/booking/{sid}/step", json={"kind": "passengers", "data": people}))
+    d = body(client.get(f"/booking/{sid}/fare"))
+    assert d["result"]["total"] == 2 * d["result"]["per_passenger"]
+    assert d["inspector"]["structure"] == "expression_tree"
+    body(client.post(f"/booking/{sid}/step", json={"kind": "review", "data": {}}))
+    d = body(client.post(f"/booking/{sid}/confirm"))
+    b = d["result"]
+    assert b["status"] == "CONFIRMED" and b["passengers"][0]["berth"]["type"] == "LB"
+    assert [i["structure"] for i in inspectors(d)][-3:] == ["hash_table", "bplus_tree", "fenwick_tree"]
+    body(client.get(f"/booking/{sid}"), 404)  # session closed
+
+
+def test_booking_validation_errors():
+    sid = body(client.post("/booking/start"))["result"]["id"]
+    body(client.post(f"/booking/{sid}/step", json={"kind": "passengers", "data": {}}), 400)
+    bad = {"train": TRAIN, "from": "SBC", "to": "NDLS", "date": DATE, "class": "SL"}
+    body(client.post(f"/booking/{sid}/step", json={"kind": "train", "data": bad}), 400)
+    body(client.post(f"/booking/{sid}/back"), 400)
+    body(client.get("/booking/S99999"), 404)
+    r = client.post("/booking", json={"train": TRAIN, "from": "NDLS", "to": "PUNE", "date": DATE,
+                                      "class": "SL", "passengers": [{"name": "X", "age": 200}]})
+    assert r.status_code == 422
+
+
+def test_pnr_cancel_and_waitlist():
+    def book(name):
+        return body(client.post("/booking", json={
+            "train": TRAIN, "from": "NDLS", "to": "SBC", "date": DATE, "class": "1A",
+            "passengers": [{"name": name, "age": 40, "gender": "M"}]}))["result"]
+
+    confirmed = [book(f"C{k}") for k in range(24)]
+    waiting = book("W")
+    assert waiting["passengers"][0]["current"] == "WL 1"  # 1A has no RAC
+    d = body(client.get(f"/pnr/{waiting['pnr']}"))
+    assert d["inspector"]["structure"] == "hash_table"
+    d = body(client.get(f"/waitlist/{TRAIN}/{DATE}/1A"))
+    assert [w["pnr"] for w in d["result"]["waitlist"]] == [waiting["pnr"]]
+    d = body(client.post(f"/pnr/{confirmed[0]['pnr']}/cancel"))
+    assert d["result"]["promoted"] == [{"pnr": waiting["pnr"], "passenger": 1, "from": "WL", "to": "CNF",
+                                        "berth": d["result"]["promoted"][0]["berth"]}]
+    assert body(client.get(f"/pnr/{waiting['pnr']}"))["result"]["status"] == "CONFIRMED"
+    body(client.post(f"/pnr/{confirmed[0]['pnr']}/cancel"), 400)  # already cancelled
+    body(client.get("/pnr/0000000000"), 404)
+
+
+def test_reset_restores_empty_state():
+    b = body(client.post("/booking", json={"train": TRAIN, "from": "NDLS", "to": "PUNE", "date": DATE,
+                                           "class": "SL", "passengers": [{"name": "X", "age": 30}]}))
+    pnr = b["result"]["pnr"]
+    d = body(client.post("/demo/reset"))
+    assert d["result"]["seconds"] < 2
+    body(client.get(f"/pnr/{pnr}"), 404)

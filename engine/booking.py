@@ -1,0 +1,360 @@
+"""BookingService: book, cancel, PNR status, and the step-by-step booking session.
+
+* pnrs:          HashTable PNR -> booking
+* by_date:       BPlusTree keyed (journey date, PNR) for date-range queries
+* daily_count:   FenwickTree, bookings per journey day
+* daily_revenue: FenwickTree, revenue per journey day (refunds are negative)
+* sessions:      HashTable session id -> BookingSession (a Stack of steps; Back pops)
+"""
+
+import datetime as dt
+
+from core.bplus_tree import BPlusTree
+from core.fenwick_tree import FenwickTree
+from core.hash_table import HashTable, make_pnr
+from core.stack import Stack, StackEmpty
+from core.tracer import NULL_TRACER, Tracer
+from engine.catalog import parse_date
+from engine.inspector import payload
+from engine.layouts import layout
+from engine.waitlist import QUOTAS
+
+DAY0 = dt.date(2026, 12, 1)   # first day the Fenwick trees cover
+WINDOW_DAYS = 400
+CANCEL_CHARGE = {"SL": 60, "3A": 180, "2A": 200, "1A": 240, "CC": 90}
+GENDERS = ("M", "F", "O")
+STEP_ORDER = ("train", "passengers", "review")
+
+
+class BookingError(ValueError):
+    pass
+
+
+class BookingSession:
+    def __init__(self, sid):
+        self.id = sid
+        self.steps = Stack(label=lambda s: s["kind"])
+
+    def state(self):
+        """Fold the stack bottom to top into the current choices."""
+        out = {"id": self.id, "step": "train"}
+        for s in self.steps.to_list():
+            out[s["kind"]] = s["data"]
+        n = len(self.steps)
+        out["step"] = STEP_ORDER[n] if n < len(STEP_ORDER) else "confirm"
+        out["history"] = [s["kind"] for s in self.steps.to_list()]
+        return out
+
+
+class BookingService:
+    def __init__(self, catalog, inventory, allocation, fare, waitlist):
+        self.catalog = catalog
+        self.inventory = inventory
+        self.allocation = allocation
+        self.fare_service = fare
+        self.waitlist = waitlist
+        self.pnrs = HashTable()
+        self.by_date = BPlusTree(order=4)
+        self.daily_count = FenwickTree(WINDOW_DAYS)
+        self.daily_revenue = FenwickTree(WINDOW_DAYS)
+        self.sessions = HashTable()
+        self._pnr_counter = HashTable()
+        self._session_counter = 0
+        self._created = 0
+
+    # validation ------------------------------------------------------------
+    def _day_index(self, d):
+        k = (parse_date(d) - DAY0).days
+        if not 0 <= k < WINDOW_DAYS:
+            last = DAY0 + dt.timedelta(days=WINDOW_DAYS - 1)
+            raise BookingError(f"journey date must be between {DAY0} and {last}")
+        return k
+
+    def _check_passengers(self, passengers, cls, quota):
+        if not 1 <= len(passengers) <= 6:
+            raise BookingError("a booking has 1 to 6 passengers")
+        types = []
+        for bay in layout(cls).bays:
+            for _, t in bay:
+                if t not in types:
+                    types.append(t)
+        clean = []
+        for p in passengers:
+            name = str(p.get("name", "")).strip()
+            age = p.get("age")
+            if not name:
+                raise BookingError("every passenger needs a name")
+            if not isinstance(age, int) or not 1 <= age <= 120:
+                raise BookingError(f"{name}: age must be 1-120")
+            gender = p.get("gender", "O")
+            if gender not in GENDERS:
+                raise BookingError(f"{name}: gender must be M, F or O")
+            pref = p.get("pref") or None
+            if pref is not None and pref not in types:
+                raise BookingError(f"{name}: {cls} has no {pref} berths")
+            if quota == "SS" and age < 60:
+                raise BookingError(f"{name}: senior citizen quota is for ages 60+")
+            if quota == "LD" and gender != "F":
+                raise BookingError(f"{name}: ladies quota is for women")
+            clean.append({"name": name, "age": age, "gender": gender, "pref": pref})
+        return clean
+
+    def _new_pnr(self, number, travel_date):
+        key = (str(number), travel_date.isoformat())
+        n = self._pnr_counter.get(key, 0)
+        mmdd = travel_date.strftime("%m%d")
+        while True:
+            if n > 999:
+                raise BookingError("no PNRs left for this train and date")
+            pnr = make_pnr(number, mmdd, n)
+            n += 1
+            if pnr not in self.pnrs:
+                self._pnr_counter.put(key, n)
+                return pnr
+
+    # book ------------------------------------------------------------------
+    def book(self, number, date, from_code, to_code, cls, passengers, quota="GN",
+             tatkal=False, together=False):
+        """Create a booking. Returns (booking view, inspector payloads)."""
+        train = self.catalog.train(number)
+        if cls not in train.classes:
+            raise BookingError(f"train {number} has no {cls} class")
+        if quota not in QUOTAS:
+            raise BookingError(f"quota must be one of {QUOTAS}")
+        stretch = train.stretch(from_code, to_code)
+        if stretch is None:
+            raise BookingError(f"train {number} does not run {from_code} -> {to_code}")
+        i, j = stretch
+        travel_date = parse_date(date)
+        start = train.start_date_for(i, travel_date)
+        if not train.runs_from_origin_on(start):
+            raise BookingError(f"train {number} does not run on {travel_date} from {from_code}")
+        day = self._day_index(travel_date)
+        people = self._check_passengers(passengers, cls, quota)
+        fare = self.fare_service.fare_for_trip(train, cls, i, j, tatkal=tatkal)
+
+        placed, inspectors = self.allocation.allocate(number, start, cls, i, j, people, together)
+        pnr = self._new_pnr(number, travel_date)
+        self._created += 1
+        booking = {
+            "pnr": pnr, "train": train.number, "train_name": train.name,
+            "date": travel_date.isoformat(), "start_date": start.isoformat(),
+            "from": from_code, "to": to_code, "i": i, "j": j, "class": cls,
+            "quota": quota, "tatkal": bool(tatkal), "created": self._created,
+            "dep": train.stops[i]["dep"], "arr": train.stops[j]["arr"],
+            "fare": fare, "total_fare": fare["per_passenger"] * len(people),
+            "refunded": 0, "passengers": [],
+        }
+        for k, p in enumerate(people):
+            entry_id = f"{pnr}/{k + 1}"
+            if placed[k] is not None:
+                status = "CNF"
+            else:
+                status = self.waitlist.add(number, start, cls, {
+                    "id": entry_id, "pnr": pnr, "p": k, "i": i, "j": j, "quota": quota,
+                    "name": p["name"], "from": from_code, "to": to_code, "passenger": p})
+            p = dict(p, id=entry_id, status=status, berth=placed[k])
+            p["booked_as"] = self._label(booking, p)
+            booking["passengers"].append(p)
+        self.pnrs.put(pnr, booking)
+        self.by_date.insert((booking["date"], pnr), pnr)
+        self.daily_count.update(day, 1)
+        self.daily_revenue.update(day, booking["total_fare"])
+
+        t = Tracer()
+        self.pnrs.tracer = t
+        self.pnrs.get(pnr)
+        self.pnrs.tracer = NULL_TRACER
+        inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (+1 per berth)",
+                                               complexity="O(log n)")] + inspectors + [
+            payload("hash_table", "put(PNR)", "O(1) average", self.pnrs.snapshot(focus_key=pnr), t),
+            payload("bplus_tree", "insert (date, PNR)", "O(log n)", self.by_date.snapshot()),
+            payload("fenwick_tree", f"update(day {day}, +{booking['total_fare']})", "O(log n)",
+                    self.daily_revenue.snapshot()),
+        ]
+        return self.view(booking), inspectors
+
+    def _label(self, booking, p):
+        if p["status"] == "CNF":
+            b = p["berth"]
+            return f"CNF {b['coach']}/{b['berth']}/{b['type']}"
+        if p["status"] == "CAN":
+            return "CAN"
+        pos = self.waitlist.position(booking["train"], booking["start_date"], booking["class"], p["id"])
+        if pos is None:
+            return p["status"]
+        return f"{pos[0]} {pos[1]}"
+
+    def view(self, booking):
+        out = dict(booking)
+        out["passengers"] = []
+        for p in booking["passengers"]:
+            q = dict(p)
+            q["current"] = self._label(booking, p)
+            out["passengers"].append(q)
+        statuses = [p["status"] for p in booking["passengers"]]
+        if all(s == "CAN" for s in statuses):
+            out["status"] = "CANCELLED"
+        elif all(s in ("CNF", "CAN") for s in statuses):
+            out["status"] = "CONFIRMED"
+        elif any(s == "CNF" for s in statuses):
+            out["status"] = "PARTIAL"
+        else:
+            out["status"] = "WAITING"
+        return out
+
+    # status ------------------------------------------------------------------
+    def get(self, pnr):
+        b = self.pnrs.get(str(pnr))
+        if b is None:
+            raise KeyError(f"PNR {pnr} not found")
+        return b
+
+    def status(self, pnr):
+        t = Tracer()
+        self.pnrs.tracer = t
+        try:
+            b = self.get(pnr)
+        finally:
+            self.pnrs.tracer = NULL_TRACER
+        insp = payload("hash_table", "get(PNR)", "O(1) average", self.pnrs.snapshot(focus_key=str(pnr)), t)
+        return self.view(b), insp
+
+    # cancel -------------------------------------------------------------------
+    def cancel(self, pnr, passengers=None):
+        """Cancel some (1-based numbers) or all passengers; then promote waiters."""
+        b = self.get(pnr)
+        nums = passengers or [k + 1 for k in range(len(b["passengers"]))]
+        number, start, cls = b["train"], b["start_date"], b["class"]
+        cancelled, refund = [], 0
+        per = b["fare"]["per_passenger"]
+        for n in nums:
+            if not 1 <= n <= len(b["passengers"]):
+                raise BookingError(f"no passenger {n} on PNR {pnr}")
+            p = b["passengers"][n - 1]
+            if p["status"] == "CAN":
+                continue
+            if p["status"] == "CNF":
+                br = p["berth"]
+                self.inventory.release(number, start, cls, b["i"], b["j"], br["coach_index"], br["berth"])
+                refund += max(0, per - CANCEL_CHARGE.get(cls, 0))
+            else:
+                self.waitlist.remove(number, start, cls, p["id"])
+                refund += per  # waiting tickets are refunded in full
+            p["status"] = "CAN"
+            cancelled.append(n)
+        if not cancelled:
+            raise BookingError(f"nothing left to cancel on PNR {pnr}")
+        day = self._day_index(b["date"])
+        b["refunded"] += refund
+        self.daily_revenue.update(day, -refund)
+        if all(p["status"] == "CAN" for p in b["passengers"]):
+            self.daily_count.update(day, -1)
+
+        events = self.waitlist.promote(number, start, cls, self._try_seat(number, start, cls))
+        for e in events:
+            other = self.get(e["pnr"])
+            q = other["passengers"][e["p"]]
+            q["status"] = e["to"]
+            if e["to"] == "CNF":
+                q["berth"] = e["berth"]
+        inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (-1)")]
+        inspectors += self.waitlist.inspector(number, start, cls)
+        return {"pnr": pnr, "cancelled": cancelled, "refund": refund,
+                "promoted": [{"pnr": e["pnr"], "passenger": e["p"] + 1, "from": e["from"], "to": e["to"],
+                              "berth": e["berth"]} for e in events],
+                "booking": self.view(b)}, inspectors
+
+    def _try_seat(self, number, start, cls):
+        def attempt(entry):
+            placed, _ = self.allocation.allocate(number, start, cls, entry["i"], entry["j"],
+                                                 [entry["passenger"]])
+            return placed[0]
+        return attempt
+
+    # date range / reports ---------------------------------------------------
+    def bookings_between(self, d1, d2):
+        t = Tracer()
+        self.by_date.tracer = t
+        rows = self.by_date.range_query((parse_date(d1).isoformat(),), (parse_date(d2).isoformat(), "~"))
+        self.by_date.tracer = NULL_TRACER
+        out = [self.view(self.get(pnr)) for _, pnr in rows]
+        return out, payload("bplus_tree", "range_query (leaf scan)", "O(log n + k)", self.by_date.snapshot(), t)
+
+    # sessions (booking flow with Back) ---------------------------------------
+    def start_session(self):
+        self._session_counter += 1
+        sid = f"S{self._session_counter:05d}"
+        self.sessions.put(sid, BookingSession(sid))
+        return self.session(sid)
+
+    def _session(self, sid):
+        s = self.sessions.get(sid)
+        if s is None:
+            raise KeyError(f"session {sid} not found")
+        return s
+
+    def session(self, sid):
+        s = self._session(sid)
+        return s.state(), payload("stack", "booking flow", "O(1) push/pop", s.steps.snapshot())
+
+    def push_step(self, sid, kind, data):
+        s = self._session(sid)
+        expected = STEP_ORDER[len(s.steps)] if len(s.steps) < len(STEP_ORDER) else None
+        if kind != expected:
+            raise BookingError(f"next step is {expected!r}, not {kind!r}")
+        if kind == "train":
+            train = self.catalog.train(data["train"])
+            if train.stretch(data["from"], data["to"]) is None or data["class"] not in train.classes:
+                raise BookingError("train does not serve that stretch or class")
+            parse_date(data["date"])
+        elif kind == "passengers":
+            st = s.state()["train"]
+            data = dict(data)
+            data["passengers"] = self._check_passengers(data.get("passengers", []), st["class"],
+                                                        data.get("quota", "GN"))
+        elif kind == "review":
+            data = {"fare": self.session_fare(sid)[0]}
+        t = Tracer()
+        s.steps.tracer = t
+        s.steps.push({"kind": kind, "data": data})
+        s.steps.tracer = NULL_TRACER
+        return s.state(), payload("stack", f"push {kind}", "O(1)", s.steps.snapshot(), t)
+
+    def back(self, sid):
+        s = self._session(sid)
+        t = Tracer()
+        s.steps.tracer = t
+        try:
+            s.steps.pop()
+        except StackEmpty:
+            raise BookingError("already at the first step")
+        finally:
+            s.steps.tracer = NULL_TRACER
+        return s.state(), payload("stack", "pop (Back)", "O(1)", s.steps.snapshot(), t)
+
+    def session_fare(self, sid):
+        st = self._session(sid).state()
+        if "train" not in st or "passengers" not in st:
+            raise BookingError("choose a train and passengers first")
+        tr = st["train"]
+        train = self.catalog.train(tr["train"])
+        i, j = train.stretch(tr["from"], tr["to"])
+        tatkal = bool(st["passengers"].get("tatkal"))
+        fare = self.fare_service.fare_for_trip(train, tr["class"], i, j, tatkal=tatkal)
+        n = len(st["passengers"]["passengers"])
+        fare = dict(fare, passengers=n, total=fare["per_passenger"] * n)
+        insp = self.fare_service.inspector(tr["class"], fare["km"], tatkal=tatkal,
+                                           superfast=train.type in ("Superfast", "Rajdhani", "Shatabdi"))
+        return fare, insp
+
+    def confirm(self, sid):
+        st = self._session(sid).state()
+        if "train" not in st or "passengers" not in st:
+            raise BookingError("choose a train and passengers first")
+        tr, ps = st["train"], st["passengers"]
+        result = self.book(tr["train"], tr["date"], tr["from"], tr["to"], tr["class"], ps["passengers"],
+                           quota=ps.get("quota", "GN"), tatkal=bool(ps.get("tatkal")),
+                           together=bool(ps.get("together")))
+        self.sessions.delete(sid)
+        return result
