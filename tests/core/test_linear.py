@@ -235,3 +235,16 @@ def test_sliding_window_limiter():
     assert lim.allow(1000) is True   # request at 0 has left the window
     assert lim.allow(1100) is True   # request at 100 has left
     assert lim.allow(1150) is False
+
+
+def test_circular_queue_front_and_pointers_after_wrap():
+    from core.circular_queue import CircularQueue
+    q = CircularQueue(4)
+    for x in "abcd":
+        q.enqueue(x)
+    q.dequeue()
+    q.dequeue()
+    q.enqueue("e")                       # wraps to slot 0
+    assert q.front(2) == ["c", "d"] and q.front(10) == ["c", "d", "e"]
+    assert q.pointers() == (2, 1, 3)
+    assert q.front(0) == []

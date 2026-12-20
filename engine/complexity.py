@@ -62,6 +62,9 @@ TABLE = [
 
 COLUMNS = ["structure", "file", "used_for", "operations", "space"]
 
+# inspector payload "structure" ids each row describes (space-separated)
+IDS = {'Stack': 'stack', 'Circular queue': 'circular_queue', 'Linked queue': 'queue', 'Deque + sliding window': 'deque', 'Doubly linked list': 'linked_list', '2-D array': 'seat_matrix', 'Bit array': 'bit_array', 'Hash table (chaining, FNV-1a)': 'hash_table', 'Min / max binary heap': 'min_heap max_heap', 'Indexed priority queue': 'indexed_pq', 'Binary search tree': 'bst', 'AVL tree': 'avl_tree', 'Trie': 'trie', 'B+ tree (order 4)': 'bplus_tree', 'Segment tree (lazy, max/min)': 'segment_tree', 'Fenwick tree': 'fenwick_tree', 'Interval tree (augmented AVL)': 'interval_tree', 'N-ary tree': 'nary_tree', 'Expression tree': 'expression_tree', 'Graph (adjacency list)': 'graph', 'Dijkstra': 'dijkstra', 'BFS': 'bfs', 'DFS (recursive)': 'dfs', 'Floyd–Warshall': 'floyd_warshall', 'Merge sort': 'merge_sort', 'Binary search': 'binary_search', 'Backtracking': 'backtracking'}
+
 
 def rows():
-    return [dict(zip(COLUMNS, r)) for r in TABLE]
+    return [dict(zip(COLUMNS, r), ids=IDS.get(r[0], "").split()) for r in TABLE]

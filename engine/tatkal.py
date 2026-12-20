@@ -18,7 +18,14 @@ Modes
 
 Event clock: MinHeap of (time_ms, seq, kind, client). Each event is pushed and
 popped once: O(E log E) for E events. Frames are recorded at fixed steps of
-simulated time (every 250 ms) so the UI can play the run back smoothly.
+simulated time (every 250 ms) so the UI can play the run back smoothly. Each
+frame carries real snapshots: the top of the event heap (array slots 0..6), the
+front of the waiting-room ring with its head/tail pointers, and the window of
+the last client the rate limiter flagged.
+
+Order fairness: among people who got a seat, sort by when they first clicked
+and count pairs served out of order (merge-sort inversion count, O(n log n)).
+fairness = 1 - inversions / pairs: 1.0 is strict first come, first served.
 """
 
 import math
@@ -28,6 +35,7 @@ from core.binary_heap import MinHeap
 from core.circular_queue import CircularQueue
 from core.deque import SlidingWindowLimiter
 from core.hash_table import HashTable
+from core.sorting import count_inversions
 from core.tracer import Tracer
 from engine.inspector import payload
 
@@ -102,12 +110,13 @@ class _Run:
             self.queue.tracer = self.queue_trace
         self.bucket = []
         self.seq = 0
-        self.stats = {"requests": 0, "rejected": 0, "flagged": 0, "duplicates": 0}
+        self.stats = {"requests": 0, "rejected": 0, "flagged": 0, "duplicates": 0, "req_users": 0, "req_bots": 0}
         self.frames = []
         self.sold_out_at = None
         self.heap_peak = 0
         self.heap_sample = None
         self.limiter_sample = None
+        self.last_flag = None
         self.sample_user = self._pick_sample()
 
     # set-up ------------------------------------------------------------------
@@ -173,6 +182,7 @@ class _Run:
         if self.done[c] or self.blocked[c]:
             return
         self.stats["requests"] += 1
+        self.stats["req_bots" if self.is_bot[c] else "req_users"] += 1
         if self.first_req[c] < 0:
             self.first_req[c] = t
         bot = self.is_bot[c]
@@ -195,6 +205,8 @@ class _Run:
             self.stats["rejected"] += 1
             if self.limiter_sample is None:
                 self.limiter_sample = {"client": c, "t": t, "window": lim.times.snapshot()}
+            self.last_flag = {"client": c, "t": t, "times": lim.times.to_list(), "limit": LIMIT_REQS,
+                              "window_ms": LIMIT_WINDOW_MS, "smart": self.smart[c]}
             return
         if self.has_token[c]:
             self.stats["duplicates"] += 1
@@ -266,10 +278,23 @@ class _Run:
             "t": t, "seats_left": self.seats, "booked_users": booked_users, "booked_bots": bot_total,
             "queue": len(self.queue) if self.queue is not None else len(self.bucket),
             "requests": self.stats["requests"], "rejected": self.stats["rejected"],
+            "req_users": self.stats["req_users"], "req_bots": self.stats["req_bots"],
             "flagged": self.stats["flagged"], "events_pending": len(self.clock),
             "sample_position": sample, "sample_booked": self.booked_at[self.sample_user] >= 0,
             "sample_tries": self.tries[self.sample_user],
+            "heap_top": [_event_label(e) for e in self.clock.items()[:7]],
+            "ring": self._ring_view(),
+            "last_flag": self.last_flag,
         })
+
+    def _ring_view(self, k=12):
+        """Front of the waiting room (real ring contents), or None in race mode."""
+        if self.queue is None:
+            return None
+        head, tail, size = self.queue.pointers()
+        return {"capacity": self.queue.capacity, "head": head, "tail": tail, "size": size,
+                "front": [{"client": c, "bot": self.is_bot[c], "slot": (head + m) % self.queue.capacity}
+                          for m, c in enumerate(self.queue.front(k))]}
 
     def result(self):
         waits = []
@@ -280,6 +305,13 @@ class _Run:
         for lo, hi, label in WAIT_BINS:
             hist.append({"bin": label, "users": sum(1 for w in waits if w >= lo and (hi is None or w < hi))})
         from core.sorting import merge_sort
+        # order fairness: booked people sorted by first click; inversions in their booking times
+        booked = merge_sort([c for c in range(self.users) if self.booked_at[c] >= 0],
+                            key=lambda c: (self.first_req[c], c))
+        inv = count_inversions([self.booked_at[c] for c in booked])
+        pairs = len(booked) * (len(booked) - 1) // 2
+        fairness = round(1 - inv / pairs, 3) if pairs else 1.0
+        mean = round(sum(waits) / len(waits)) if waits else None
         waits = merge_sort(waits)
         sold = self.seats0 - self.seats
         bots_won = 0
@@ -297,7 +329,9 @@ class _Run:
             "flagged": self.stats["flagged"], "duplicates": self.stats["duplicates"],
             "users_gave_up": sum(1 for c in range(self.users) if self.done[c] and self.booked_at[c] < 0
                                  and self.tries[c] >= USER_MAX_TRIES),
-            "wait_ms": {"median": _pct(waits, 50), "p90": _pct(waits, 90), "max": waits[-1] if waits else None},
+            "wait_ms": {"mean": mean, "median": _pct(waits, 50), "p90": _pct(waits, 90),
+                        "max": waits[-1] if waits else None},
+            "order_fairness": fairness, "out_of_order_pairs": inv,
             "wait_histogram": hist,
             "heap_peak": self.heap_peak,
             "sample_user": {"id": sample, "arrived_ms": self.first_req[sample],

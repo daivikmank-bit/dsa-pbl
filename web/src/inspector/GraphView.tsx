@@ -1,21 +1,21 @@
 import type { InspectorStep } from '../api/types'
-import NetworkMap from '../components/NetworkMap'
+import RailMap from '../components/RailMap'
+import { traceLayers } from './graphTrace'
 
-const VISIT_OPS = ['settle', 'visit', 'enter']
-
-// Search on the map: visited stations grow as you step; the final path is drawn at the end.
+// Graph search replayed on the map: explored (blue), frontier (amber), the edge being
+// relaxed (amber line), and the final path (saffron) once the trace reaches it.
 export default function GraphView({ snap, steps, upto }: { snap: Record<string, unknown>; steps: InspectorStep[]; upto: number }) {
-  const visited = steps.slice(0, upto + 1).filter((s) => VISIT_OPS.includes(s.op)).map((s) => String(s.node))
-  const done = upto >= steps.length - 1
-  const path = done ? ((snap.path as string[]) ?? []) : []
   const cut = (snap.cut_off as string[]) ?? []
+  const L = traceLayers(steps, upto, (snap.path as string[]) ?? [])
   return (
     <div>
-      <p className="muted small">
-        {visited.length} stations reached{done && path.length ? ` · path ${path.join(' → ')}` : ''}
+      <p className="tiny muted">
+        {L.explored?.length ?? 0} settled · {L.frontier?.length ?? 0} on the frontier
+        {L.done && L.path?.length ? ` · path ${L.path.join(' → ')}` : ''}
         {cut.length ? ` · cut off: ${cut.join(', ')}` : ''}
       </p>
-      <NetworkMap highlight={path} visited={visited} endpoints={cut.length ? cut : path.length ? [path[0], path[path.length - 1]] : []} height={260} />
+      <RailMap compact height={300} labels="key" {...L} cutOff={cut}
+        endpoints={L.path && L.path.length ? [L.path[0], L.path[L.path.length - 1]] : []} />
     </div>
   )
 }

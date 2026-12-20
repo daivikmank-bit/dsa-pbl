@@ -27,8 +27,11 @@ export interface Suggestion {
 export interface Availability {
   class: string
   capacity: number
+  booked_peak?: number
+  upper_bound?: number
   available: number
   status: string
+  fare?: number
 }
 
 export interface TrainSummary {
@@ -96,6 +99,31 @@ export interface CoachView {
   i: number
   j: number
   free: number
+  occupants?: Record<string, Occupant[]>
+  composition?: { coach: string; class: string }[]
+  stops?: string[]
+}
+
+export interface Occupant {
+  pnr: string
+  name: string
+  age: number
+  from: string
+  to: string
+  i: number
+  j: number
+}
+
+export interface GroupPlan {
+  found: boolean
+  coach: string | null
+  placement: number[]
+  types: string[]
+  scope: string | null
+  bays: number[]
+  calls: number
+  tried: { coach: string; placement: number[] | null; span: number | null; calls: number }[]
+  seniors: number[]
 }
 
 export type RouteMode = 'fastest' | 'cheapest' | 'fewest_changes'
@@ -113,6 +141,8 @@ export const api = {
     apiGet<Route | null>(`/routes?${qs({ from, to, mode })}`),
   coach: (train: string, coach: string, date: string, from: string, to: string) =>
     apiGet<CoachView>(`/trains/${train}/coach/${coach}?${qs({ date, from, to })}`),
+  groupPlan: (train: string, date: string, cls: string, from: string, to: string, ages: number[]) =>
+    apiGet<GroupPlan>(`/trains/${train}/group-plan?${qs({ date, class: cls, from, to, ages: ages.join(',') })}`),
 }
 
 export const COACH_PREFIX: Record<string, string> = { SL: 'S', '3A': 'B', '2A': 'A', '1A': 'H', CC: 'C' }
@@ -201,13 +231,15 @@ export interface SessionState {
   history: string[]
   train?: TrainChoice
   passengers?: PassengersChoice
-  review?: { fare: Fare }
+  review?: { fare: Fare; hold?: { held: string[]; waiting: number; seconds_left: number } | null }
+  hold_expired?: boolean
 }
 
 export interface CancelResult {
   pnr: string
   cancelled: number[]
   refund: number
+  skipped?: { pnr: string; passenger: number; name: string; from: string; to: string; quota: string; list: string; reason: string }[]
   promoted: { pnr: string; passenger: number; from: string; to: string; berth: Berth | null }[]
   booking: Booking
 }
@@ -251,7 +283,9 @@ export interface TatkalResult {
   rejected: number
   flagged: number
   users_gave_up: number
-  wait_ms: { median: number | null; p90: number | null; max: number | null }
+  wait_ms: { median: number | null; p90: number | null; max: number | null; mean?: number | null }
+  order_fairness?: number | null
+  out_of_order_pairs?: number
   wait_histogram: { bin: string; users: number }[]
   sample_user: { id: number; arrived_ms: number; booked_ms: number | null; tries: number }
   frames: number
@@ -270,6 +304,11 @@ export interface TatkalFrame {
   sample_position: number | null
   sample_booked: boolean
   sample_tries: number
+  heap_top?: string[]
+  ring?: { capacity: number; head: number; tail: number; size: number; front: { client: number; bot: boolean; slot: number }[] } | null
+  last_flag?: { client: number; t: number; times: number[]; limit: number; window_ms: number; smart: boolean } | null
+  req_users?: number
+  req_bots?: number
 }
 
 export interface TatkalParams {
@@ -370,4 +409,30 @@ export interface BenchResult {
 
 export const benchApi = {
   get: () => apiGet<{ complexity: ComplexityRow[]; bench: BenchResult | null }>('/bench'),
+}
+
+export interface EdgeSide {
+  outcome: string
+  metrics: [string, string | number][]
+  timeline?: string[]
+  legs?: { pnr: string; from: string; to: string; berth: string; status: string }[]
+}
+
+export interface EdgeCase {
+  id: string
+  title: string
+  problem: string
+  fix: string
+  structures: string[]
+  screen: string
+  date: string | null
+  setup?: string[]
+  simple?: EdgeSide
+  railfix?: EdgeSide
+  links?: { label: string; to: string }[]
+}
+
+export const edgeApi = {
+  list: () => apiGet<EdgeCase[]>('/edge-cases'),
+  run: (id: string) => apiPost<EdgeCase>(`/edge-cases/${id}/run`, {}),
 }

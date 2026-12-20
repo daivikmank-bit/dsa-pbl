@@ -14,7 +14,7 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 | `scripts/` | `generate_seed.py` (seed 42; `--bookings` also writes bookings + demo scenarios), `bench.py`, `cli.py` |
 | `docs/`    | [Demo day script and checklist](docs/demo_day.md), [complexity table](docs/complexity_table.md), [benchmarks](docs/benchmarks.md) |
 | `tests/`   | pytest + hypothesis                                           |
-| `web/`     | React + Vite + TypeScript UI with the DS Inspector drawer     |
+| `web/`     | React 18 + Vite + TypeScript UI (D3, Recharts, Framer Motion) with the docked DS Inspector |
 
 ## Run
 
@@ -68,6 +68,24 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
 - [x] Week 6: `scripts/bench.py` (each structure vs a plain-list version at 1k/10k/100k, AVL vs
   BST on sorted inserts), Complexity screen with log-scale charts and a printable table,
   [demo day script and checklist](docs/demo_day.md)
+- [x] Edge cases screen (`/edge-cases`): nine failures of a simple booking system, each run on
+  the live data next to RailFix's fix: phantom availability (exact availability + berth-change
+  plan), last-berth race (holds at review, min-heap expiry), double payment (idempotent
+  confirm), blocked waitlist, senior on an upper berth, family split, Tatkal bots, typo search,
+  no direct train
+- [x] Frontend redesign: light passenger screens and a dark control room in one identity
+  (midnight navy, rail blue, pearl, silver, saffron, emerald; Manrope, Inter, JetBrains Mono,
+  all bundled for offline use). Home with an interactive rail map and inline trie trail;
+  journey cards with fares and exact availability; connecting journeys compared across all three
+  objectives with the Dijkstra/BFS trace replayed on the map; coach explorer with the whole
+  consist, spatial bay layouts, a per-berth segment timeline (segment reuse), its bit array and
+  the class segment tree, and the group backtracking replayed over the berths; booking stepper
+  with the session stack, fare expression tree and berth hold; PNR queues that animate
+  promotions and explain skips; Tatkal Arena replaying the backend's frames (tokens, deque
+  limiter, circular queue, event min-heap, live charts, order fairness); Admin control room
+  with each panel's real structure inline. The Inspector docks on the right (resizable,
+  collapsible, fullscreen, history, step player with speed) and only appears in Developer
+  Mode. Projector and reduced-motion toggles in the top bar.
 - [ ] Still for people, not code: rehearse three times, record the backup video, print the
   complexity table, re-run `bench.py` on the demo laptop
 

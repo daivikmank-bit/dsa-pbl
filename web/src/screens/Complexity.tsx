@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { benchApi, type BenchResult, type BenchRow, type ComplexityRow } from '../api/railfix'
 
-const OURS = '#1f5fbf'
-const NAIVE = '#c0564b'
+const OURS = '#4d8dff'
+const NAIVE = '#d9771f'
 
 const fmtUs = (v: number) => (v >= 100 ? `${Math.round(v).toLocaleString('en-IN')}` : v >= 10 ? v.toFixed(1) : v.toFixed(2))
 const fmtN = (n: number) => (n >= 1000 ? `${n / 1000}k` : String(n))
@@ -80,7 +80,7 @@ export default function Complexity() {
   }, [])
   return (
     <div className="screen complexity-screen">
-      <div className="admin-head">
+      <div className="screen-head">
         <h1>Complexity</h1>
         <button className="no-print" onClick={() => window.print()}>Print table</button>
       </div>

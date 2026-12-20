@@ -12,26 +12,37 @@ cd web && npm run dev                           # http://localhost:5173
 curl -X POST localhost:8000/demo/reset          # run again between rehearsals
 ```
 
-Wi-Fi off. Browser zoom so the Inspector is readable from the back of the room
-(about 125% on a 1080p projector). Open the tabs below in order.
+Wi-Fi off. Turn on **Projector** in the top bar (larger type, stronger contrast) and keep
+**Developer** on so the DS Inspector is docked on the right; drag its edge to resize, or ⤢ for
+fullscreen when you want the panel to read a structure. Open the tabs below in order.
 
-## Script
+## Script: where booking breaks, and the fix
 
-| Time | Screen | Do this | Say this |
+No normal bookings. Every minute shows a failure passengers know, then the structure that
+fixes it. Open **Edge cases** (`/edge-cases`, or the departure board at the bottom of the home page), press **Run it** on each card,
+and point at the red-topped column (simple system) then the green one (RailFix). Each run builds the
+situation on its own run of train 20601 (1–9 Feb), so it can be re-run and the links open the
+real Coach and PNR screens. Say once at the start: the red column is a simple model of the
+failure run on the same data, not IRCTC's code.
+
+| Time | Card | Show | Say |
 | --- | --- | --- | --- |
-| 0:00 | Slides | Three IRCTC pain points: hard-to-find stations, seats wasted on part-journeys, Tatkal bots | Each fix is one hand-written data structure |
-| 1:00 | Search `/search` | Type `Ben` in From, then clear it and type `Bengalru` | Trie: the highlighted path is the prefix walk; "Did you mean SBC" is a one-edit fuzzy match |
-| 1:45 | Results `/results?from=ASR&to=MYS&date=2027-01-15` | Open **Connecting routes**; switch Fastest → Cheapest → Fewest changes | Dijkstra pops the cheapest node from a heap; BFS uses a plain queue and counts trains, not minutes |
-| 2:30 | Coach `/coach?train=20601&coach=S3&date=2027-01-15&from=NDLS&to=PUNE` | Click berth 12, **Book S3-12**, book through. Then open `/coach?train=20601&coach=S3&date=2027-01-16&from=PUNE&to=SBC` | Segment tree range query says the segments are free; range update sells them. Berth 12 shows sold up to Pune and free after: one berth, two tickets |
-| 3:30 | Coach → **Seat my family together** | Four passengers: Asha 65 F, Ravi 38 M, Meera 35 F, Kiran 9 M | Backtracking call stack tries bays until four seats fit together; the min-heap gives Asha a lower berth |
-| 4:15 | Booking `/booking?train=20601&from=NDLS&to=PUNE&date=2027-01-15&class=3A` | Forward two steps, press **Back**, then show the fare breakdown | Back pops the stack. The fare is an expression tree built by shunting-yard from the formula in `fare_rules.json` |
-| 5:00 | Tatkal Arena `/tatkal` | 10,000 users + 200 bots, 400 seats. **Start 10:00:00**, then **Skip to end** | Event heap drives the clock. Race: bots take ~61% of seats. Fair: the deque rate limiter flags floods and the circular queue hands out one token per person; bots fall to ~10% |
-| 6:15 | PNR `/pnr?pnr=7120115000` | **Cancel whole ticket** | Hash table finds the PNR in O(1). RAC 7120115048 is confirmed; the senior-citizen quota (7120115051, max-heap) goes to RAC ahead of the ladies (…050) and general (…049) waitlists |
-| 7:00 | Admin `/admin` | Block ASR–CDG; run bookings for 10–20 Jan; add train 20699 NDLS AGC VGLJ BPL at 07:00; **Compare** at 1000 | DFS finds ASR cut off. B+ tree walks the leaf chain for the date range; Fenwick tree gives revenue per day. AVL height 4 vs BST height 25 for sorted train numbers |
-| 7:45 | Complexity `/complexity` | Point at the hash table and AVL charts | Measured times match the Big-O: hash table flat, AVL 1.7× from 1k to 100k, the list scan 100× |
+| 0:00 | Slides | Three complaints: "it said available and I got WL", "I paid twice", "my mother got an upper berth" | Each one is a data-structure problem |
+| 0:45 | 1. Shows AVAILABLE, ends up waitlisted | Red: AVAILABLE 12, 0 really free. Blue: BERTH CHANGE, two legs confirmed. Click **Coach H1** | The segment tree is a fast upper bound; the berth bit arrays are the truth. Greedy interval cover gives the fewest berth changes. Results now says BERTH CHANGE, not AVAILABLE |
+| 1:45 | 2. Two people pay for the last berth | Timeline: Arjun holds H1-24 at review, Bela is told before paying, the hold expires, Bela gets it | Holds are pushed on a min-heap by expiry time; the top is always the next one to expire, O(1) to check, O(log n) to remove |
+| 2:30 | 3. Double-click on Pay | 2 tickets vs 1, same PNR | The session (hash table) remembers its PNR; confirm is idempotent |
+| 3:00 | 4. Cancelled berth runs empty | 0 vs 2 confirmed; 1,550 vs 645 berth-km empty. Click **PNR (Nikhil)**: still WL 1 | Segment-wise promotion skips a waiter who doesn't fit without losing their place; queue for general, max-heap for quotas |
+| 4:00 | 5. 72-year-old on an upper berth | Dadi: A1-6 SU vs A1-43 LB | Seniors first, from a min-heap of free lower berths |
+| 4:30 | 6. Family split across four bays | 4 bays vs 1; Inspector: **Play** the backtracking | Backtracking tries bays coach by coach and prunes on the first clash |
+| 5:15 | 7. Tatkal bots | 61% vs 10% bot share. Optional: open the Arena and press Start | Deque sliding window flags floods; circular-queue waiting room; event min-heap clock |
+| 6:15 | 8. One typo | 0 matches vs SBC | Trie prefix walk, then one-edit fuzzy search |
+| 6:45 | 9. No trains found | 0 options vs a two-change route | Ride graph; Dijkstra for fastest, BFS for fewest changes |
+| 7:10 | Coach explorer: open B1 or S1 of 20601 on 15 Jan | A berth with two passengers on its timeline; press **Plan seats** | One berth, many passengers on non-overlapping segments; the bit array and segment tree beside it |
+| 7:40 | Complexity `/complexity` | Hash table and AVL charts | Measured times match the Big-O claims |
 
-If anything goes wrong mid-demo: `curl -X POST localhost:8000/demo/reset` and reload.
-`tests/engine/test_demo_script.py` runs this exact script against the seeded data.
+If a card errors, press **Run again**: it wipes that run and rebuilds it. If everything is
+odd, `curl -X POST localhost:8000/demo/reset`. `tests/engine/test_edge_cases.py` checks every
+number on these cards.
 
 ## Likely viva questions
 
@@ -47,6 +58,11 @@ If anything goes wrong mid-demo: `curl -X POST localhost:8000/demo/reset` and re
 - **Dijkstra's complexity here?** O((V + E) log V) with the indexed priority queue.
 - **Circular queue full?** New users get a "try again" message; capacity is set from
   expected load.
+- **How do you know the berth is really free before payment?** It is held at the review
+  step. Holds expire from a min-heap; an expired hold goes to the waitlist first.
+- **Why greedy for the berth-change plan?** Taking the berth that stays free furthest each
+  time is optimal for interval cover: any plan can be swapped step by step into the greedy
+  one without adding a change.
 - **What is a train "run"?** The date the train left its origin. Boarding at Pune on the
   16th can be the same run as boarding at Delhi on the 15th, so both compete for berths.
 

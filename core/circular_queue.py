@@ -8,6 +8,8 @@ free slot. When full, enqueue refuses (the user is told to try again).
 | enqueue / dequeue   | O(1) |
 | peek / is_full      | O(1) |
 | position_of(token)  | O(n) |
+| front(k)            | O(k) |
+| pointers()          | O(1) |
 Space: O(capacity).
 """
 
@@ -80,6 +82,15 @@ class CircularQueue:
             if self._data[(self._head + k) % self.capacity] == item:
                 return k
         return -1
+
+    def front(self, k):
+        """The first k items from head (oldest first), without removing them. O(k)."""
+        n = k if k < self._size else self._size
+        return [self._data[(self._head + m) % self.capacity] for m in range(n)]
+
+    def pointers(self):
+        """(head, tail, size): where the ring starts, where the next item goes, how full it is. O(1)."""
+        return self._head, (self._head + self._size) % self.capacity, self._size
 
     def to_list(self):
         return [self._data[(self._head + k) % self.capacity] for k in range(self._size)]

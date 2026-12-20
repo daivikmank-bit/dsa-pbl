@@ -169,3 +169,20 @@ def _plus(hhmm, minutes):
     h, m = map(int, hhmm.split(":"))
     t = (h * 60 + m + minutes) % 1440
     return f"{t // 60:02d}:{t % 60:02d}"
+
+
+def test_tatkal_frames_carry_real_snapshots_and_fairness():
+    from engine.tatkal import TatkalSimulator
+    sim = TatkalSimulator()
+    fair, _ = sim.simulate(users=2000, bots=50, seats=100, mode="fair")
+    race, _ = sim.simulate(users=2000, bots=50, seats=100, mode="race")
+    assert fair["order_fairness"] == 1.0 and race["order_fairness"] < 0.9
+    assert fair["wait_ms"]["mean"] > 0
+    frames = sim.frames(fair["run_id"])["frames"]
+    ring = next(f["ring"] for f in frames if f["ring"] and f["ring"]["size"])
+    assert ring["front"][0]["slot"] == ring["head"] and len(ring["front"]) <= 12
+    assert (ring["head"] + ring["size"]) % ring["capacity"] == ring["tail"]
+    flag = next(f["last_flag"] for f in frames if f["last_flag"])
+    assert len(flag["times"]) == flag["limit"] and flag["times"][-1] - flag["times"][0] < flag["window_ms"]
+    assert all(f["heap_top"] for f in frames[:-1])
+    assert all(f["ring"] is None for f in sim.frames(race["run_id"])["frames"])

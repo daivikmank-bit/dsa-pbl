@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import type { InspectorStep } from '../api/types'
 import { hits } from './highlight'
 import { layoutTree, type TNode } from './treeLayout'
@@ -34,6 +35,13 @@ function convert(raw: Raw, kind: string): TNode | null {
 export default function TreeView({ snap, step }: { snap: Record<string, unknown>; step?: InspectorStep }) {
   const kind = String(snap.kind ?? '')
   const root = convert(snap.root as Raw, kind)
+  const box = useRef<HTMLDivElement>(null)
+  const rootX = useRef(0)
+  // wide trees open centred on the root rather than on the leftmost leaves
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = rootX.current - el.clientWidth / 2
+  }, [snap])
   if (!root) return <p className="muted">empty tree</p>
   const { placed, width, depth } = layoutTree(root)
   const hot = hits(step)
@@ -44,6 +52,7 @@ export default function TreeView({ snap, step }: { snap: Record<string, unknown>
   const dx = Math.max(kind === 'bplus' ? 70 : kind === 'nary' ? 90 : 46, longest * 7 + 18)
   const dy = 58
   const W = width * dx + 20
+  rootX.current = placed[0].x * dx + 10 + dx / 2
   const H = (depth + 1) * dy + 10
   const info = [
     snap.height !== undefined && `height ${snap.height}`,
@@ -55,7 +64,7 @@ export default function TreeView({ snap, step }: { snap: Record<string, unknown>
     <div>
       {info.length > 0 && <p className="muted small">{info.join(' · ')}</p>}
       {Array.isArray(snap.postfix) && <p className="small mono">postfix: {(snap.postfix as string[]).join(' ')}</p>}
-      <div className="tree-scroll">
+      <div className="tree-scroll" ref={box}>
         <svg width={W} height={H} className="tree">
           {placed.map(
             (p) =>

@@ -1,18 +1,67 @@
+import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { bookingApi, type Booking, type CancelResult, type WaitEntry } from '../api/railfix'
+import { adminApi, bookingApi, type Booking, type CancelResult, type PassengerOut, type WaitEntry } from '../api/railfix'
 import { useInspector } from '../inspector/InspectorContext'
 import { Ticket } from './Booking'
+
+type WL = { rac_limit: number; rac: WaitEntry[]; waitlist: WaitEntry[] }
+
+function why(p: PassengerOut, b: Booking): string {
+  if (p.status === 'CNF') {
+    return p.booked_as.startsWith('CNF')
+      ? `Confirmed at booking: berth ${p.berth?.coach}-${p.berth?.berth} was free on every segment ${b.from}→${b.to}.`
+      : `Booked as ${p.booked_as}; promoted when a berth covering ${b.from}→${b.to} was freed.`
+  }
+  if (p.status === 'RAC') return 'Reservation against cancellation: you share a side lower berth and move up first when a berth frees.'
+  if (p.status === 'WL') return 'Waitlisted: no berth covers your whole stretch yet. Senior and ladies quota (heap) are served before general (queue).'
+  return 'Cancelled; the refund is shown on the ticket.'
+}
+
+function Lane({ title, items, label, limit, moved }: { title: string; items: WaitEntry[]; label: string; limit?: number; moved: Set<string> }) {
+  return (
+    <div className="lane">
+      <div className="lane-head">
+        <span className="upper">{title}</span>
+        <span className="num tiny muted">{items.length}{limit !== undefined ? ` / ${limit}` : ''}</span>
+      </div>
+      <ol className="queue">
+        <AnimatePresence initial={false}>
+          {items.map((e, k) => (
+            <motion.li key={e.id} layout layoutId={e.id} className={moved.has(e.pnr) ? 'moved' : ''}
+              initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -60, transition: { duration: 0.4 } }} transition={{ type: 'spring', stiffness: 380, damping: 32 }}>
+              <span className="q-pos num">{label}{k + 1}</span>
+              <span className="q-name">{e.name}</span>
+              <span className="q-meta mono tiny">{e.from}→{e.to}</span>
+              <span className={`q-quota q-${e.quota}`}>{e.quota}</span>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+        {items.length === 0 && <li className="empty muted small">Empty</li>}
+      </ol>
+    </div>
+  )
+}
 
 export default function Pnr() {
   const [params, setParams] = useSearchParams()
   const pnr = params.get('pnr') ?? ''
   const [text, setText] = useState(pnr)
   const [b, setB] = useState<Booking | null>(null)
-  const [wl, setWl] = useState<{ rac_limit: number; rac: WaitEntry[]; waitlist: WaitEntry[] } | null>(null)
+  const [wl, setWl] = useState<WL | null>(null)
   const [last, setLast] = useState<CancelResult | null>(null)
+  const [samples, setSamples] = useState<{ pnr: string; status: string; train: string }[]>([])
   const [error, setError] = useState('')
   const { show } = useInspector()
+
+  useEffect(() => {
+    adminApi.bookings('2027-01-14', '2027-01-16').then((r) => {
+      const bs = r.result.bookings
+      const pickOne = (s: string) => bs.find((x) => x.status === s)
+      setSamples(['WAITING', 'CONFIRMED'].map(pickOne).filter(Boolean) as typeof samples)
+    }).catch(() => {})
+  }, [])
 
   const loadWaitlist = async (bk: Booking) => {
     const w = await bookingApi.waitlist(bk.train, bk.start_date, bk.class)
@@ -23,19 +72,15 @@ export default function Pnr() {
   useEffect(() => {
     if (!pnr) return
     setError('')
-    bookingApi
-      .pnr(pnr)
+    setText(pnr)
+    bookingApi.pnr(pnr)
       .then(async (r) => {
         setB(r.result)
         setLast(null)
-        show(r.inspector)
-        await loadWaitlist(r.result)
+        const wi = await loadWaitlist(r.result)
+        show([...(Array.isArray(r.inspector) ? r.inspector : r.inspector ? [r.inspector] : []), ...(Array.isArray(wi) ? wi : wi ? [wi] : [])])
       })
-      .catch((e) => {
-        setB(null)
-        setWl(null)
-        setError(e.message)
-      })
+      .catch((e) => { setB(null); setWl(null); setError(e.message) })
   }, [pnr]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancel = async (passengers?: number[]) => {
@@ -55,73 +100,89 @@ export default function Pnr() {
   const moved = new Set(last?.promoted.map((p) => p.pnr) ?? [])
 
   return (
-    <div className="screen">
-      <h1>PNR status and waitlist</h1>
-      <form className="search-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) setParams({ pnr: text.trim() }) }}>
-        <label className="field">
-          <span>PNR</span>
-          <input value={text} onChange={(e) => setText(e.target.value)} inputMode="numeric" maxLength={10} placeholder="10-digit PNR" />
-        </label>
-        <button className="primary" type="submit">Check</button>
-      </form>
-      {error && <p className="error" role="alert">{error}</p>}
+    <div className="screen pnr-screen">
+      <header className="screen-head">
+        <div>
+          <span className="sign">PNR enquiry</span>
+          <h1>Status, waitlist and why it changed</h1>
+        </div>
+        <form className="pnr-form" onSubmit={(e) => { e.preventDefault(); if (text.trim()) setParams({ pnr: text.trim() }) }}>
+          <label className="field"><span>PNR number</span>
+            <input className="pnr-input mono" value={text} onChange={(e) => setText(e.target.value.replace(/\D/g, ''))} inputMode="numeric" maxLength={10} placeholder="10 digits" /></label>
+          <button className="btn-primary" type="submit">Check status</button>
+        </form>
+      </header>
+      {samples.length > 0 && (
+        <p className="small muted">Seeded examples:{' '}
+          {samples.map((s) => <button key={s.pnr} className="btn-link mono" onClick={() => setParams({ pnr: s.pnr })}>{s.pnr}</button>).reduce((a: React.ReactNode[], x, k) => (k ? [...a, ' · ', x] : [x]), [])}
+        </p>
+      )}
+      {error && <p className="note bad" role="alert">{error}</p>}
+
       {b && (
-        <div className="split">
-          <div>
-            <Ticket b={b} highlight={last?.cancelled ?? []} />
-            {b.status !== 'CANCELLED' && (
-              <div className="actions">
-                {b.passengers.map((p, k) => p.status !== 'CAN' && (
-                  <button key={p.id} onClick={() => cancel([k + 1])}>Cancel {p.name}</button>
-                ))}
-                <button className="danger" onClick={() => cancel()}>Cancel whole ticket</button>
-              </div>
-            )}
-            {last && (
-              <div className="panel">
-                <p>Refund ₹{last.refund}. {last.promoted.length === 0 ? 'Nobody was waiting for a seat that fits.' : 'Moved up:'}</p>
-                <ul>
-                  {last.promoted.map((p) => (
-                    <li key={`${p.pnr}-${p.passenger}`} className="promoted">
-                      PNR {p.pnr} passenger {p.passenger}: {p.from} → <strong>{p.to}</strong>
-                      {p.berth && ` (${p.berth.coach}-${p.berth.berth} ${p.berth.type})`}
-                    </li>
+        <LayoutGroup>
+          <div className="pnr-grid">
+            <div className="stack-v">
+              <Ticket b={b} highlight={last?.cancelled ?? []} />
+              <section className="panel">
+                <h3>What each status means for you</h3>
+                <ul className="why-list">
+                  {b.passengers.map((p) => (
+                    <li key={p.id}><span className={`pill pill-${p.status.toLowerCase()}`}>{p.current}</span> <b>{p.name}</b> · {why(p, b)}</li>
                   ))}
                 </ul>
-              </div>
-            )}
-          </div>
-          {wl && (
-            <div className="wl-columns">
-              <div>
-                <h3>RAC <span className="muted small">({wl.rac.length}/{wl.rac_limit})</span></h3>
-                <WaitList items={wl.rac} moved={moved} label="RAC" />
-              </div>
-              <div>
-                <h3>Waitlist <span className="muted small">({wl.waitlist.length})</span></h3>
-                <WaitList items={wl.waitlist} moved={moved} label="WL" />
-              </div>
-              <p className="muted small">
-                {b.train} {b.class}, run leaving origin {b.start_date}. Senior-citizen and ladies quota (heap) go before
-                general (queue).
-              </p>
+                {b.status !== 'CANCELLED' && (
+                  <div className="actions">
+                    {b.passengers.map((p, k) => p.status !== 'CAN' && (
+                      <button key={p.id} className="btn-sm" onClick={() => cancel([k + 1])}>Cancel {p.name.split(' ')[0]}</button>
+                    ))}
+                    <button className="btn-sm btn-danger" onClick={() => cancel()}>Cancel whole ticket</button>
+                  </div>
+                )}
+              </section>
             </div>
-          )}
-        </div>
+
+            <div className="stack-v">
+              {wl && (
+                <section className="panel wl-board">
+                  <header className="row">
+                    <span className="upper">Who is waiting · {b.train} {b.class}</span>
+                    <span className="tiny muted">run leaving origin {b.start_date}</span>
+                  </header>
+                  <div className="lanes">
+                    <Lane title="RAC" items={wl.rac} label="RAC " limit={wl.rac_limit} moved={moved} />
+                    <Lane title="Waitlist" items={wl.waitlist} label="WL " moved={moved} />
+                  </div>
+                  <p className="tiny muted">Priority quotas (SS, LD) wait in a max-heap; general passengers in a linked FIFO queue. The merged order is what you see.</p>
+                </section>
+              )}
+              <AnimatePresence>
+                {last && (
+                  <motion.section className="panel change-log" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+                    <h3>What just happened</h3>
+                    <ol className="events">
+                      <li><span className="ev ev-cancel">freed</span> Cancelled passenger{last.cancelled.length > 1 ? 's' : ''} {last.cancelled.join(', ')} · refund ₹{last.refund.toLocaleString('en-IN')} · their segments go back to the pool.</li>
+                      {last.promoted.map((p) => (
+                        <motion.li key={`${p.pnr}-${p.passenger}`} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }}>
+                          <span className="ev ev-up">promoted</span> PNR <span className="mono">{p.pnr}</span> P{p.passenger}: {p.from} → <b>{p.to}</b>
+                          {p.berth ? <> on <b className="mono">{p.berth.coach}-{p.berth.berth} {p.berth.type}</b>, which is free for their whole stretch</> : ': a side-lower share opened up'}.
+                        </motion.li>
+                      ))}
+                      {(last.skipped ?? []).map((s) => (
+                        <li key={`${s.pnr}-${s.passenger}-skip`}>
+                          <span className="ev ev-skip">skipped</span> {s.name} ({s.list}, {s.from}→{s.to}): {s.reason}.
+                        </li>
+                      ))}
+                      {last.promoted.length === 0 && <li className="muted">Nobody waiting had a stretch that fits what was freed.</li>}
+                    </ol>
+                    <p className="tiny muted">Promotion is segment-wise: a later passenger whose stretch fits is moved up, instead of everyone being blocked behind the first one who does not fit.</p>
+                  </motion.section>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </LayoutGroup>
       )}
     </div>
-  )
-}
-
-function WaitList({ items, moved, label }: { items: WaitEntry[]; moved: Set<string>; label: string }) {
-  if (!items.length) return <p className="muted">Empty</p>
-  return (
-    <ol className="waitlist">
-      {items.map((e, k) => (
-        <li key={e.id} className={moved.has(e.pnr) ? 'moved' : ''}>
-          <span className="pos">{label} {k + 1}</span> {e.name} <span className="muted small">{e.from}→{e.to} · {e.quota} · {e.pnr}</span>
-        </li>
-      ))}
-    </ol>
   )
 }

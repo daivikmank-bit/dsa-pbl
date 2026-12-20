@@ -81,7 +81,10 @@ def test_booking_session_flow():
     b = d["result"]
     assert b["status"] == "CONFIRMED" and b["passengers"][0]["berth"]["type"] == "LB"
     assert [i["structure"] for i in inspectors(d)][-3:] == ["hash_table", "bplus_tree", "fenwick_tree"]
-    body(client.get(f"/booking/{sid}"), 404)  # session closed
+    again = body(client.post(f"/booking/{sid}/confirm"))["result"]   # double click on Pay
+    assert again["pnr"] == b["pnr"] and again["duplicate"] is True
+    assert body(client.get(f"/booking/{sid}"))["result"]["pnr"] == b["pnr"]
+    body(client.post(f"/booking/{sid}/back"), 400)                       # nothing to undo once paid
 
 
 def test_booking_validation_errors():
@@ -171,3 +174,32 @@ def test_bench_endpoint():
         assert row["file"].startswith("core/") and row["operations"]
     if res["bench"] is not None:
         assert {b["id"] for b in res["bench"]["benchmarks"]} >= {"hash", "avl", "segment", "fenwick"}
+
+
+def test_edge_case_endpoints():
+    cases = body(client.get("/edge-cases"))["result"]
+    assert len(cases) >= 9 and all(c["problem"] and c["fix"] for c in cases)
+    d = body(client.post("/edge-cases/senior-upper-berth/run"))
+    assert d["result"]["railfix"]["outcome"] and inspectors(d)[0]["structure"] == "min_heap"
+    body(client.post("/edge-cases/nope/run"), 404)
+
+
+def test_coach_has_occupants_and_composition():
+    a = body(client.post("/booking", json={"train": TRAIN, "date": DATE, "from": "NDLS", "to": "PUNE", "class": "SL",
+                                           "passengers": [{"name": "Ann", "age": 30, "gender": "F"}],
+                                           "berths": ["S3-12"]}))["result"]
+    v = body(client.get(f"/trains/{TRAIN}/coach/S3", params={"date": DATE, "from": "NDLS", "to": "SBC"}))["result"]
+    assert v["occupants"]["12"][0]["pnr"] == a["pnr"] and v["occupants"]["12"][0]["to"] == "PUNE"
+    assert [c["coach"] for c in v["composition"]][:2] == ["H1", "A1"] and v["stops"][0] == "NDLS"
+
+
+def test_group_plan_is_a_dry_run():
+    params = {"date": DATE, "class": "3A", "from": "NDLS", "to": "SBC", "ages": "68,38,35,9"}
+    d = body(client.get(f"/trains/{TRAIN}/group-plan", params=params))
+    r = d["result"]
+    assert r["found"] and len(r["placement"]) == 4 and r["seniors"] == [0]
+    assert r["types"][0] in ("LB", "SL")                     # the senior is on a lower berth
+    assert d["inspector"]["structure"] == "backtracking" and d["inspector"]["steps"]
+    v = body(client.get(f"/trains/{TRAIN}/coach/{r['coach']}", params={"date": DATE, "from": "NDLS", "to": "SBC"}))
+    assert all(b["free"] for b in v["result"]["berths"] if b["berth"] in r["placement"])   # nothing held
+    body(client.get(f"/trains/{TRAIN}/group-plan", params=dict(params, ages="30")), 400)

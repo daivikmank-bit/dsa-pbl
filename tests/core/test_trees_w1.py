@@ -198,3 +198,16 @@ def test_binary_search_family():
     assert binary_search(arr, 7) == 4 and binary_search(arr, 4) == -1
     times = [("06:00", "A"), ("09:30", "B"), ("14:15", "C")]
     assert lower_bound(times, "09:00", key=lambda t: t[0]) == 1
+
+
+def test_count_inversions_matches_brute_force():
+    import random
+    from core.sorting import count_inversions
+    rnd = random.Random(7)
+    assert count_inversions([]) == 0 and count_inversions([5]) == 0
+    assert count_inversions([1, 2, 3]) == 0 and count_inversions([3, 2, 1]) == 3
+    assert count_inversions([2, 2, 1]) == 2          # equal values are not inversions
+    for _ in range(200):
+        a = [rnd.randrange(20) for _ in range(rnd.randrange(30))]
+        brute = sum(1 for i in range(len(a)) for j in range(i + 1, len(a)) if a[i] > a[j])
+        assert count_inversions(a) == brute

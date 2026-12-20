@@ -6,6 +6,7 @@
 | binary_search(arr, x, key)       | O(log n)    | O(1)     |
 | lower_bound(arr, x, key)         | O(log n)    | O(1)     |
 | upper_bound(arr, x, key)         | O(log n)    | O(1)     |
+| count_inversions(arr)            | O(n log n)  | O(n)     |  pairs i < j with arr[i] > arr[j]
 """
 
 from core.tracer import tracer_or_null
@@ -94,3 +95,47 @@ def binary_search(arr, x, key=None, tracer=None):
     if i < len(arr) and key(arr[i]) == x:
         return i
     return -1
+
+
+def count_inversions(arr, tracer=None):
+    """Number of pairs i < j with arr[i] > arr[j]. Merge sort that counts. O(n log n).
+
+    When the merge takes from the right half, every element still waiting in the
+    left half is larger: that many inversions at once. Used to score how far a
+    serving order is from first come, first served (0 = perfect order).
+    """
+    t = tracer_or_null(tracer)
+    a = [None] * len(arr)
+    for i in range(len(arr)):
+        a[i] = arr[i]
+    buf = [None] * len(arr)
+
+    def sort(lo, hi):
+        if hi - lo <= 1:
+            return 0
+        mid = (lo + hi) // 2
+        inv = sort(lo, mid) + sort(mid, hi)
+        i, j, k = lo, mid, lo
+        while i < mid and j < hi:
+            t.count("comparisons")
+            if a[j] < a[i]:
+                buf[k] = a[j]
+                inv += mid - i
+                j += 1
+            else:
+                buf[k] = a[i]
+                i += 1
+            k += 1
+        while i < mid:
+            buf[k] = a[i]
+            i += 1
+            k += 1
+        while j < hi:
+            buf[k] = a[j]
+            j += 1
+            k += 1
+        for m in range(lo, hi):
+            a[m] = buf[m]
+        return inv
+
+    return sort(0, len(a))
