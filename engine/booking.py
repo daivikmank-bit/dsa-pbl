@@ -497,23 +497,47 @@ class BookingService:
         s.hold = None
         return self._promote(h["number"], h["start"], h["class"]) if promote else []
 
-    def expire_holds(self, now=None):
+    def expire_holds(self, now=None, only=None):
         """Release every hold whose time is up. O(log n) per expired hold, O(1) if none.
 
-        Heap entries for holds already released (Back, confirm) are skipped when they
-        reach the top: the session's current hold no longer has that sequence number.
+        Heap entries for holds already released (Back, confirm, end_session) are skipped
+        when they reach the top: the session's current hold no longer has that sequence number.
+
+        ``only`` (a set of session ids) limits expiry to those sessions. The story and
+        edge-case screens pass a future ``now`` to fast-forward their own holds; any other
+        live hold popped on the way is pushed back, so nobody else's hold is touched.
         """
         now = self.clock() if now is None else now
-        out = []
+        out, keep = [], []
         while not self.hold_heap.is_empty() and self.hold_heap.peek()["expires"] <= now:
             e = self.hold_heap.pop()
             s = self.sessions.get(e["sid"])
             if s is None or s.hold is None or s.hold["seq"] != e["seq"]:
                 continue
+            if only is not None and s.id not in only:
+                keep.append(e)
+                continue
             promoted = self._release_hold(s)
             s.expired = True
             out.append({"session": s.id, "promoted": promoted})
+        for e in keep:
+            self.hold_heap.push(e)
         return out
+
+    def end_session(self, sid):
+        """Release a session's hold (if any), take its entries off the hold heap and drop it.
+
+        O(n) heap scan + O(log n) per removal: unlike Back (lazy deletion), a dropped session
+        should leave nothing behind for the inspector to show. Used by the story replays.
+        """
+        s = self.sessions.get(sid)
+        if s is None:
+            return False
+        self._release_hold(s)
+        while (k := self.hold_heap.index_where(lambda e: e["sid"] == sid)) >= 0:
+            self.hold_heap.remove_at(k)
+        self.sessions.delete(sid)
+        return True
 
     def hold_inspector(self, operation="hold expiry"):
         return payload("min_heap", operation, "O(log n) push/pop, O(1) peek", self.hold_heap.snapshot())

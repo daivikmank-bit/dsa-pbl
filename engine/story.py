@@ -61,6 +61,8 @@ class StoryService:
     def __init__(self, system):
         self.sys = system
         self.ctx = {}
+        self._sessions = []   # booking sessions the last replay started; ended before the next one
+        self._sessions_of = None   # the BookingService they live in (POST /demo/reset makes a new one)
 
     # public ------------------------------------------------------------------
     def chapters(self):
@@ -70,6 +72,10 @@ class StoryService:
         """Wipe the story's run, replay chapters 0..k, return chapter k (and its inspector)."""
         if not 0 <= k < len(CHAPTERS):
             raise KeyError(f"no chapter {k}")
+        if self._sessions_of is self.sys.booking:   # after a reset, ids restart: never end a stranger's
+            for sid in self._sessions:
+                self.sys.booking.end_session(sid)
+        self._sessions, self._sessions_of = [], self.sys.booking
         self.sys.booking.purge_run(TRAIN, STORY_DATE)
         self.ctx = {}
         out = None
@@ -97,6 +103,12 @@ class StoryService:
         for k in range(0, len(berths), 6):
             chunk = berths[k:k + 6]
             self._book(frm, to, cls, [_pax(f"{who} {k + n + 1}") for n in range(len(chunk))], berths=chunk)
+
+    def _start(self):
+        """Start a booking session and remember it, so the next replay can end it."""
+        sid = self.sys.booking.start_session()[0]["id"]
+        self._sessions.append(sid)
+        return sid
 
     def _ij(self, frm=FROM, to=TO):
         return self.sys.catalog.train(TRAIN).stretch(frm, to)
@@ -156,7 +168,7 @@ class StoryService:
         self.ctx["vikram"] = vikram["pnr"]
         # Rohan's group of five reaches the payment page first, holding B3-41..45 (not paid yet).
         bk = self.sys.booking
-        sid = bk.start_session()[0]["id"]
+        sid = self._start()
         bk.push_step(sid, "train", self._train_step("3A"))
         bk.push_step(sid, "passengers", {"passengers": [_pax(f"Rohan's friend {n}") for n in range(1, 5)]
                                          + [_pax("Rohan Gupta", 27)],
@@ -316,7 +328,7 @@ class StoryService:
     # 3 -----------------------------------------------------------------------
     def _details(self):
         bk = self.sys.booking
-        sid = bk.start_session()[0]["id"]
+        sid = self._start()
         self.ctx["sid"] = sid
         _, i1 = bk.push_step(sid, "train", self._train_step("3A"))
         _, i2 = bk.push_step(sid, "passengers", {"passengers": FAMILY, "together": False})
@@ -426,7 +438,8 @@ class StoryService:
         bk.back(sid)                         # Ravi goes back: his split hold is released
         before = bk.hold_inspector("holds before the clock moves")
         top = bk.hold_heap.peek() if not bk.hold_heap.is_empty() else None
-        expired = bk.expire_holds(now=bk.clock() + HOLD_SECONDS + 1)
+        # Ten minutes pass for Rohan's hold only: other users' holds are left alone.
+        expired = bk.expire_holds(now=bk.clock() + HOLD_SECONDS + 1, only={self.ctx["rohan"]})
         r, tried, bt = self._plan_group()
         st, insp = bk.push_step(sid, "review", {})
         held = st["review"]["hold"]["held"]

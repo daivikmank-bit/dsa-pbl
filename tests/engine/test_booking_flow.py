@@ -330,6 +330,32 @@ def test_released_hold_goes_to_the_waitlist_first(rf):
     assert rf.booking.status(w["pnr"])[0]["status"] == "CONFIRMED"
 
 
+def test_expire_holds_only_touches_the_named_sessions(rf):
+    now = [0.0]
+    rf.booking.clock = lambda: now[0]
+    a, hold_a = _to_review(rf, cls="3A")
+    b, hold_b = _to_review(rf, cls="3A")
+    assert hold_a["held"] and hold_b["held"]
+    expired = rf.booking.expire_holds(now=601, only={a})          # fast-forward a's hold only
+    assert [e["session"] for e in expired] == [a]
+    assert rf.booking.session(b)[0]["review"]["hold"]["held"] == hold_b["held"]
+    now[0] += 601                                                  # b's entry went back on the heap
+    assert [e["session"] for e in rf.booking.expire_holds()] == [b]
+
+
+def test_end_session_releases_the_hold_and_forgets_the_session(rf):
+    _fill_but_one(rf)
+    a, hold = _to_review(rf)
+    assert hold["held"] and rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 0
+    assert rf.booking.end_session(a) is True
+    assert rf.booking.hold_heap.index_where(lambda e: e["sid"] == a) == -1   # no stale entry left
+    assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 1
+    with pytest.raises(KeyError):
+        rf.booking.session(a)
+    assert rf.booking.end_session(a) is False
+    rf.booking.expire_holds(now=rf.booking.clock() + 601)          # its stale heap entry is skipped
+
+
 def test_purge_run_forgets_bookings_and_seats(rf):
     _fill_but_one(rf)
     a, _ = _to_review(rf)
