@@ -194,11 +194,14 @@ def test_booking_session_with_back(rf):
     rf.booking.push_step(sid, "passengers", {"passengers": [pax("A", 61)]})
     fare, finsp = rf.booking.session_fare(sid)
     assert fare["total"] == fare["per_passenger"] and finsp["structure"] == "expression_tree"
-    rf.booking.push_step(sid, "review", {})
+    st, _ = rf.booking.push_step(sid, "review", {})
+    assert st["review"]["hold"]["held"] and st["review"]["hold"]["waiting"] == 0
     b, _ = rf.booking.confirm(sid)
     assert b["status"] == "CONFIRMED" and b["passengers"][0]["berth"]["type"] == "LB"
-    with pytest.raises(KeyError):
-        rf.booking.session(sid)
+    assert b["used_hold"] and not b["duplicate"]
+    again, _ = rf.booking.confirm(sid)
+    assert again["pnr"] == b["pnr"] and again["duplicate"]
+    assert rf.booking.export()[-1]["pnr"] == b["pnr"] and len(rf.booking.pnrs) == 1
 
 
 def test_back_on_empty_session(rf):
@@ -267,3 +270,73 @@ def _check_consistency(rf):
         v = rf.waitlist.view(TRAIN, start, "2A")
         listed = [e["id"] for e in v["rac"] + v["waitlist"]]
         assert sorted(listed) == sorted(waiting_ids) and len(listed) == len(set(listed))
+
+
+# ---------------------------------------------------------------- holds before payment
+def _to_review(rf, cls="1A", frm="NDLS", to="SBC", people=None):
+    sid = rf.booking.start_session()[0]["id"]
+    rf.booking.push_step(sid, "train", {"train": TRAIN, "from": frm, "to": to, "date": DATE, "class": cls})
+    rf.booking.push_step(sid, "passengers", {"passengers": people or [pax("A")]})
+    st, _ = rf.booking.push_step(sid, "review", {})
+    return sid, st["review"]["hold"]
+
+
+def _fill_but_one(rf, cls="1A"):
+    st = rf.inventory.state(TRAIN, DATE, cls)
+    for b in range(1, st.layout.berths):
+        rf.booking.book(TRAIN, DATE, "NDLS", "SBC", cls, [pax(f"P{b}")], berths=[f"H1-{b}"])
+
+
+def test_last_berth_is_held_for_the_first_buyer_until_expiry(rf):
+    now = [1000.0]
+    rf.booking.clock = lambda: now[0]
+    _fill_but_one(rf)
+    a, hold_a = _to_review(rf)
+    b, hold_b = _to_review(rf)
+    assert hold_a["held"] == ["H1-24 UB"] and hold_b["held"] == [] and hold_b["waiting"] == 1
+    assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["status"] == "WAITLIST"
+    # A walks away; ten minutes later the heap releases the berth
+    now[0] += 601
+    assert [e["session"] for e in rf.booking.expire_holds()] == [a]
+    assert rf.booking.session(a)[0]["hold_expired"]
+    rf.booking.back(b)
+    b_state, _ = rf.booking.push_step(b, "review", {})
+    assert b_state["review"]["hold"]["held"] == ["H1-24 UB"]
+    tb, _ = rf.booking.confirm(b)
+    assert tb["status"] == "CONFIRMED" and tb["used_hold"]
+    ta, _ = rf.booking.confirm(a)                 # A comes back after expiry: no berth left
+    assert ta["status"] == "WAITING" and ta["hold_expired"]
+    rf.inventory.check_no_double_booking(TRAIN, DATE, "1A")
+
+
+def test_back_from_review_releases_the_hold(rf):
+    _fill_but_one(rf)
+    a, hold = _to_review(rf)
+    assert hold["held"]
+    assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 0
+    rf.booking.back(a)
+    assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 1
+
+
+def test_released_hold_goes_to_the_waitlist_first(rf):
+    now = [0.0]
+    rf.booking.clock = lambda: now[0]
+    _fill_but_one(rf)
+    a, _ = _to_review(rf)
+    w, _ = rf.booking.book(TRAIN, DATE, "AGC", "BPL", "1A", [pax("W")])
+    assert w["status"] == "WAITING"
+    now[0] += 601
+    rf.booking.expire_holds()
+    assert rf.booking.status(w["pnr"])[0]["status"] == "CONFIRMED"
+
+
+def test_purge_run_forgets_bookings_and_seats(rf):
+    _fill_but_one(rf)
+    a, _ = _to_review(rf)
+    revenue = rf.booking.daily_revenue.prefix_sum(399)
+    assert revenue > 0
+    assert rf.booking.purge_run(TRAIN, DATE) == 23
+    assert len(rf.booking.pnrs) == 0 and rf.booking.daily_revenue.prefix_sum(399) == 0
+    assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 24
+    b, _ = rf.booking.book(TRAIN, DATE, "NDLS", "SBC", "1A", [pax("Z")])
+    assert b["pnr"].endswith("000")

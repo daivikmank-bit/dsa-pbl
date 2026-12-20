@@ -171,8 +171,31 @@ def test_fragmentation_is_caught_by_berth_scan(catalog):
             else:
                 inv.hold(DEMO, DATE, "1A", 4, 9, c, b)
     avail = inv.availability(DEMO, DATE, "1A", 0, 9)
-    assert avail["available"] > 0                       # segment tree: upper bound only
-    assert inv.book_best_fit(DEMO, DATE, "1A", 0, 9) is None  # berth scan: none really free
+    assert avail["upper_bound"] > 0                     # segment tree: upper bound only
+    assert avail["available"] == 0                      # berth scan: none really free
+    assert avail["status"] == "BERTH CHANGE"            # never shown as AVAILABLE
+    assert inv.book_best_fit(DEMO, DATE, "1A", 0, 9) is None
+    plan = inv.split_plan(DEMO, DATE, "1A", 0, 9)
+    assert [(a, b) for _, a, b in plan] == [(0, 4), (4, 9)]   # one change, at stop 4
+
+
+def test_split_plan_takes_fewest_berths(catalog):
+    inv = InventoryService(catalog)
+    st = inv.state(DEMO, DATE, "1A")
+    for c in range(st.coaches):
+        for b in range(1, st.layout.berths + 1):
+            inv.hold(DEMO, DATE, "1A", 0, 9, c, b)
+    inv.release(DEMO, DATE, "1A", 0, 9, 0, 1)
+    inv.hold(DEMO, DATE, "1A", 6, 9, 0, 1)     # H1-1 free 0..6
+    inv.release(DEMO, DATE, "1A", 0, 9, 0, 2)
+    inv.hold(DEMO, DATE, "1A", 0, 2, 0, 2)     # H1-2 free 2..9
+    inv.release(DEMO, DATE, "1A", 0, 9, 0, 3)
+    inv.hold(DEMO, DATE, "1A", 0, 5, 0, 3)     # H1-3 free 5..9 (a worse second leg)
+    plan = inv.split_plan(DEMO, DATE, "1A", 0, 9)
+    assert [(berth["berth"], a, b) for berth, a, b in plan] == [(1, 0, 6), (2, 6, 9)]
+    inv.hold(DEMO, DATE, "1A", 6, 9, 0, 2)
+    inv.hold(DEMO, DATE, "1A", 5, 9, 0, 3)
+    assert inv.split_plan(DEMO, DATE, "1A", 0, 9) is None     # 6..9 now sold everywhere
 
 
 def test_randomised_no_double_booking(catalog):

@@ -55,6 +55,7 @@ class WaitlistService:
         self.catalog = catalog
         self._states = HashTable()
         self._seq = 0
+        self.last_skipped = []
 
     def state(self, number, start_date, cls):
         key = (str(number), parse_date(start_date).isoformat(), cls)
@@ -64,6 +65,12 @@ class WaitlistService:
             st = WaitState(RAC_PER_COACH.get(cls, 0) * coaches)
             self._states.put(key, st)
         return st
+
+    def drop(self, number, start_date, cls):
+        """Forget one run's RAC and waitlist (used to re-run a demo scenario)."""
+        key = (str(number), parse_date(start_date).isoformat(), cls)
+        if key in self._states:
+            self._states.delete(key)
 
     def add(self, number, start_date, cls, entry):
         """Put a passenger on RAC if there is room, else on the waitlist. Returns 'RAC' or 'WL'."""
@@ -108,18 +115,23 @@ class WaitlistService:
         """Run the promotion rules. try_seat(entry) holds a berth and returns it, or None."""
         st = self.state(number, start_date, cls)
         events = []
+        self.last_skipped = []
         # 1. RAC -> CNF
         for e in st.rac.to_list():
             berth = try_seat(e)
             if berth is not None:
                 st.rac.remove(e["id"])
                 events.append({"id": e["id"], "pnr": e["pnr"], "p": e["p"], "from": "RAC", "to": "CNF", "berth": berth})
+            else:
+                self.last_skipped.append(_skip(e, "RAC", "no berth free for the whole of their stretch"))
         # 2. WL -> CNF where a berth fits
         for e in st.wl_order():
             berth = try_seat(e)
             if berth is not None:
                 self.remove(number, start_date, cls, e["id"])
                 events.append({"id": e["id"], "pnr": e["pnr"], "p": e["p"], "from": "WL", "to": "CNF", "berth": berth})
+            else:
+                self.last_skipped.append(_skip(e, "WL", "freed berths don't cover their stretch; kept their place"))
         # 3. WL -> RAC while there is room
         while len(st.rac) < st.rac_limit and st.wl_len() > 0:
             e = st.wl_quota.pop() if len(st.wl_quota) else st.wl_queue.dequeue()
@@ -142,6 +154,11 @@ class WaitlistService:
             payload("max_heap", f"{operation}: quota waitlist (SS > LD)", "O(log n) push/pop", st.wl_quota.snapshot()),
             payload("queue", f"{operation}: general waitlist", "O(1) enqueue/dequeue", st.wl_queue.snapshot()),
         ]
+
+
+def _skip(e, where, reason):
+    return {"pnr": e["pnr"], "passenger": e["p"] + 1, "name": e["name"], "from": e["from"], "to": e["to"],
+            "quota": e["quota"], "list": where, "reason": reason}
 
 
 def _brief(e):

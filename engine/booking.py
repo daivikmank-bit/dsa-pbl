@@ -5,10 +5,18 @@
 * daily_count:   FenwickTree, bookings per journey day
 * daily_revenue: FenwickTree, revenue per journey day (refunds are negative)
 * sessions:      HashTable session id -> BookingSession (a Stack of steps; Back pops)
+* hold_heap:     MinHeap of (expiry, session) for berths held at the review step
+
+Berths are held when the passenger reaches the review step, before payment, and
+released if they go Back or do not pay within HOLD_SECONDS. The earliest expiry is
+always at the top of the heap, so expiring holds costs O(log n) each and checking
+costs O(1). Confirm is idempotent: paying twice for one session returns the same PNR.
 """
 
 import datetime as dt
+import time
 
+from core.binary_heap import MinHeap
 from core.bplus_tree import BPlusTree
 from core.fenwick_tree import FenwickTree
 from core.hash_table import HashTable, make_pnr
@@ -24,6 +32,7 @@ WINDOW_DAYS = 400
 CANCEL_CHARGE = {"SL": 60, "3A": 180, "2A": 200, "1A": 240, "CC": 90}
 GENDERS = ("M", "F", "O")
 STEP_ORDER = ("train", "passengers", "review")
+HOLD_SECONDS = 600
 
 
 class BookingError(ValueError):
@@ -34,6 +43,9 @@ class BookingSession:
     def __init__(self, sid):
         self.id = sid
         self.steps = Stack(label=lambda s: s["kind"])
+        self.hold = None       # berths held at review (released on Back or expiry)
+        self.expired = False   # a hold ran out before payment
+        self.done = None       # PNR once confirmed (a second confirm returns it)
 
     def state(self):
         """Fold the stack bottom to top into the current choices."""
@@ -43,11 +55,14 @@ class BookingSession:
         n = len(self.steps)
         out["step"] = STEP_ORDER[n] if n < len(STEP_ORDER) else "confirm"
         out["history"] = [s["kind"] for s in self.steps.to_list()]
+        out["hold_expired"] = self.expired
+        if self.done:
+            out["pnr"] = self.done
         return out
 
 
 class BookingService:
-    def __init__(self, catalog, inventory, allocation, fare, waitlist):
+    def __init__(self, catalog, inventory, allocation, fare, waitlist, clock=None):
         self.catalog = catalog
         self.inventory = inventory
         self.allocation = allocation
@@ -61,6 +76,9 @@ class BookingService:
         self._pnr_counter = HashTable()
         self._session_counter = 0
         self._created = 0
+        self.clock = clock or time.monotonic
+        self.hold_heap = MinHeap(key=lambda e: (e["expires"], e["seq"]), label=lambda e: e["sid"])
+        self._hold_seq = 0
 
     # validation ------------------------------------------------------------
     def _day_index(self, d):
@@ -116,6 +134,7 @@ class BookingService:
     def book(self, number, date, from_code, to_code, cls, passengers, quota="GN",
              tatkal=False, together=False, berths=None):
         """Create a booking. Returns (booking view, inspector payloads)."""
+        self.expire_holds()
         train = self.catalog.train(number)
         if cls not in train.classes:
             raise BookingError(f"train {number} has no {cls} class")
@@ -264,6 +283,18 @@ class BookingService:
         if all(p["status"] == "CAN" for p in b["passengers"]):
             self.daily_count.update(day, -1)
 
+        events = self._promote(number, start, cls)
+        inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (-1)")]
+        inspectors += self.waitlist.inspector(number, start, cls)
+        return {"pnr": pnr, "cancelled": cancelled, "refund": refund,
+                "skipped": [k for k in self.waitlist.last_skipped
+                            if not any(e["pnr"] == k["pnr"] and e["p"] + 1 == k["passenger"] for e in events)][:12],
+                "promoted": [{"pnr": e["pnr"], "passenger": e["p"] + 1, "from": e["from"], "to": e["to"],
+                              "berth": e["berth"]} for e in events],
+                "booking": self.view(b)}, inspectors
+
+    def _promote(self, number, start, cls):
+        """Give freed berths to RAC / waitlisted passengers whose stretch fits."""
         events = self.waitlist.promote(number, start, cls, self._try_seat(number, start, cls))
         for e in events:
             other = self.get(e["pnr"])
@@ -271,12 +302,7 @@ class BookingService:
             q["status"] = e["to"]
             if e["to"] == "CNF":
                 q["berth"] = e["berth"]
-        inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (-1)")]
-        inspectors += self.waitlist.inspector(number, start, cls)
-        return {"pnr": pnr, "cancelled": cancelled, "refund": refund,
-                "promoted": [{"pnr": e["pnr"], "passenger": e["p"] + 1, "from": e["from"], "to": e["to"],
-                              "berth": e["berth"]} for e in events],
-                "booking": self.view(b)}, inspectors
+        return events
 
     def _try_seat(self, number, start, cls):
         def attempt(entry):
@@ -367,6 +393,7 @@ class BookingService:
 
     # sessions (booking flow with Back) ---------------------------------------
     def start_session(self):
+        self.expire_holds()
         self._session_counter += 1
         sid = f"S{self._session_counter:05d}"
         self.sessions.put(sid, BookingSession(sid))
@@ -379,14 +406,19 @@ class BookingService:
         return s
 
     def session(self, sid):
+        self.expire_holds()
         s = self._session(sid)
         return s.state(), payload("stack", "booking flow", "O(1) push/pop", s.steps.snapshot())
 
     def push_step(self, sid, kind, data):
+        self.expire_holds()
         s = self._session(sid)
+        if s.done:
+            raise BookingError(f"this booking is already confirmed as PNR {s.done}")
         expected = STEP_ORDER[len(s.steps)] if len(s.steps) < len(STEP_ORDER) else None
         if kind != expected:
             raise BookingError(f"next step is {expected!r}, not {kind!r}")
+        extra = []
         if kind == "train":
             train = self.catalog.train(data["train"])
             if train.stretch(data["from"], data["to"]) is None or data["class"] not in train.classes:
@@ -398,24 +430,93 @@ class BookingService:
             data["passengers"] = self._check_passengers(data.get("passengers", []), st["class"],
                                                         data.get("quota", "GN"))
         elif kind == "review":
-            data = {"fare": self.session_fare(sid)[0]}
+            data = {"fare": self.session_fare(sid)[0], "hold": self._hold(s)}
+            extra.append(self.hold_inspector(f"push hold for {sid}"))
         t = Tracer()
         s.steps.tracer = t
         s.steps.push({"kind": kind, "data": data})
         s.steps.tracer = NULL_TRACER
-        return s.state(), payload("stack", f"push {kind}", "O(1)", s.steps.snapshot(), t)
+        insp = payload("stack", f"push {kind}", "O(1)", s.steps.snapshot(), t)
+        return s.state(), ([insp] + extra if extra else insp)
 
     def back(self, sid):
+        self.expire_holds()
         s = self._session(sid)
+        if s.done:
+            raise BookingError(f"this booking is already confirmed as PNR {s.done}")
         t = Tracer()
         s.steps.tracer = t
         try:
-            s.steps.pop()
+            top = s.steps.pop()
         except StackEmpty:
             raise BookingError("already at the first step")
         finally:
             s.steps.tracer = NULL_TRACER
+        if top["kind"] == "review":
+            self._release_hold(s)
         return s.state(), payload("stack", "pop (Back)", "O(1)", s.steps.snapshot(), t)
+
+    # holds -------------------------------------------------------------------
+    def _hold(self, s):
+        """Seat the passengers now, before payment; the berths are theirs for HOLD_SECONDS."""
+        st = s.state()
+        tr, ps = st["train"], st["passengers"]
+        train = self.catalog.train(tr["train"])
+        i, j = train.stretch(tr["from"], tr["to"])
+        start = train.start_date_for(i, parse_date(tr["date"]))
+        chosen = self._parse_berths(tr["class"], ps["berths"]) if ps.get("berths") else None
+        placed, _ = self.allocation.allocate(train.number, start, tr["class"], i, j, ps["passengers"],
+                                             bool(ps.get("together")), chosen)
+        s.expired = False
+        if all(b is None for b in placed):     # nothing to hold: they will be waitlisted, not charged yet
+            s.hold = None
+            return {"held": [], "waiting": len(placed), "seconds_left": 0}
+        self._hold_seq += 1
+        expires = self.clock() + HOLD_SECONDS
+        s.hold = {"number": train.number, "start": start.isoformat(), "class": tr["class"], "i": i, "j": j,
+                  "berths": placed, "seq": self._hold_seq, "expires": expires}
+        self.hold_heap.push({"sid": s.id, "seq": self._hold_seq, "expires": expires})
+        return self.hold_view(s)
+
+    def hold_view(self, s):
+        h = s.hold
+        if h is None:
+            return None
+        held = [f"{b['coach']}-{b['berth']} {b['type']}" for b in h["berths"] if b is not None]
+        return {"held": held, "waiting": sum(1 for b in h["berths"] if b is None),
+                "seconds_left": max(0, round(h["expires"] - self.clock()))}
+
+    def _release_hold(self, s, promote=True):
+        h = s.hold
+        if h is None:
+            return []
+        for b in h["berths"]:
+            if b is not None:
+                self.inventory.release(h["number"], h["start"], h["class"], h["i"], h["j"],
+                                       b["coach_index"], b["berth"])
+        s.hold = None
+        return self._promote(h["number"], h["start"], h["class"]) if promote else []
+
+    def expire_holds(self, now=None):
+        """Release every hold whose time is up. O(log n) per expired hold, O(1) if none.
+
+        Heap entries for holds already released (Back, confirm) are skipped when they
+        reach the top: the session's current hold no longer has that sequence number.
+        """
+        now = self.clock() if now is None else now
+        out = []
+        while not self.hold_heap.is_empty() and self.hold_heap.peek()["expires"] <= now:
+            e = self.hold_heap.pop()
+            s = self.sessions.get(e["sid"])
+            if s is None or s.hold is None or s.hold["seq"] != e["seq"]:
+                continue
+            promoted = self._release_hold(s)
+            s.expired = True
+            out.append({"session": s.id, "promoted": promoted})
+        return out
+
+    def hold_inspector(self, operation="hold expiry"):
+        return payload("min_heap", operation, "O(log n) push/pop, O(1) peek", self.hold_heap.snapshot())
 
     def session_fare(self, sid):
         st = self._session(sid).state()
@@ -433,12 +534,85 @@ class BookingService:
         return fare, insp
 
     def confirm(self, sid):
-        st = self._session(sid).state()
+        """Pay and book. Uses the berths held at review; a second call returns the same PNR."""
+        self.expire_holds()
+        s = self._session(sid)
+        if s.done:
+            t = Tracer()
+            self.pnrs.tracer = t
+            b = self.get(s.done)
+            self.pnrs.tracer = NULL_TRACER
+            view = dict(self.view(b), duplicate=True)
+            return view, [payload("hash_table", "get(PNR): already paid", "O(1) average",
+                                  self.pnrs.snapshot(focus_key=s.done), t)]
+        st = s.state()
         if "train" not in st or "passengers" not in st:
             raise BookingError("choose a train and passengers first")
         tr, ps = st["train"], st["passengers"]
-        result = self.book(tr["train"], tr["date"], tr["from"], tr["to"], tr["class"], ps["passengers"],
-                           quota=ps.get("quota", "GN"), tatkal=bool(ps.get("tatkal")),
-                           together=bool(ps.get("together")), berths=ps.get("berths") or None)
-        self.sessions.delete(sid)
-        return result
+        berths = ps.get("berths") or None
+        held = s.hold
+        if held is not None:
+            # swap the hold for the booking in one step: release, then book those berths
+            all_held = all(b is not None for b in held["berths"])
+            self._release_hold(s, promote=False)
+            if all_held:
+                berths = [f"{b['coach']}-{b['berth']}" for b in held["berths"]]
+        view, inspectors = self.book(tr["train"], tr["date"], tr["from"], tr["to"], tr["class"], ps["passengers"],
+                                     quota=ps.get("quota", "GN"), tatkal=bool(ps.get("tatkal")),
+                                     together=bool(ps.get("together")), berths=berths)
+        s.done = view["pnr"]
+        view = dict(view, duplicate=False, used_hold=held is not None, hold_expired=s.expired)
+        return view, inspectors
+
+    def occupants(self, number, start_date, cls, coach_index):
+        """Who holds each berth of one coach on one run: {berth: [{pnr, name, from, to, i, j}]}.
+
+        B+ tree range scan over the run's journey dates (a run spans at most 3 days),
+        then a filter on train, run and class. O(log n + k).
+        """
+        number = str(number)
+        start = parse_date(start_date)
+        rows = self.by_date.range_query((start.isoformat(),), ((start + dt.timedelta(days=3)).isoformat(), "~"))
+        out = {}
+        for _, pnr in rows:
+            b = self.pnrs.get(pnr)
+            if b is None or b["train"] != number or b["start_date"] != start.isoformat() or b["class"] != cls:
+                continue
+            for p in b["passengers"]:
+                br = p["berth"]
+                if p["status"] == "CNF" and br is not None and br["coach_index"] == coach_index:
+                    out.setdefault(br["berth"], []).append(
+                        {"pnr": pnr, "name": p["name"], "age": p["age"], "from": b["from"], "to": b["to"],
+                         "i": b["i"], "j": b["j"]})
+        return out
+
+    # demo support ---------------------------------------------------------------
+    def purge_run(self, number, start_date):
+        """Delete every booking, hold and waitlist entry on one train run (for re-running a scenario)."""
+        number = str(number)
+        start = parse_date(start_date)
+        hi = start + dt.timedelta(days=4)
+        rows = self.by_date.range_query((start.isoformat(),), (hi.isoformat(), "~"))
+        removed = 0
+        for key, pnr in rows:
+            b = self.pnrs.get(pnr)
+            if b is None or b["train"] != number or b["start_date"] != start.isoformat():
+                continue
+            day = self._day_index(b["date"])
+            if not all(p["status"] == "CAN" for p in b["passengers"]):
+                self.daily_count.update(day, -1)
+            self.daily_revenue.update(day, -(b["total_fare"] - b["refunded"]))
+            self.pnrs.delete(pnr)
+            self.by_date.delete(key)
+            if (number, b["date"]) in self._pnr_counter:
+                self._pnr_counter.delete((number, b["date"]))
+            removed += 1
+        for sid in self.sessions.keys():
+            s = self.sessions.get(sid)
+            if s.hold and s.hold["number"] == number and s.hold["start"] == start.isoformat():
+                s.hold = None
+        train = self.catalog.train(number)
+        for cls in train.classes:
+            self.inventory.drop(number, start, cls)
+            self.waitlist.drop(number, start, cls)
+        return removed

@@ -70,18 +70,65 @@ class InventoryService:
     def reset(self):
         self._states = HashTable()
 
-    # fast check (segment tree) ---------------------------------------------
+    def drop(self, number, start_date, cls):
+        """Forget one run's seats (used to re-run a demo scenario from empty)."""
+        key = (str(number), parse_date(start_date).isoformat(), cls)
+        if key in self._states:
+            self._states.delete(key)
+
+    # availability: segment tree first, berth scan to confirm --------------
     def availability(self, number, start_date, cls, i, j, tracer=None):
-        """Status for stretch i..j from the segment tree. O(log n)."""
+        """Status for stretch i..j.
+
+        The segment tree gives an upper bound in O(log n): if the busiest segment is
+        full, nothing fits. A count below capacity can still be fragmented (berth A
+        sold for the first half, berth B for the second), so the number shown is the
+        exact count of berths free for the whole stretch, from the berth scan. When
+        no single berth is free but the stretch can be covered by changing berth,
+        the status says so instead of promising seats that cannot be sold.
+        """
         st = self.state(number, start_date, cls)
         if tracer is not None:
             st.seg.tracer = tracer
         booked = st.seg.query_max(i, j - 1)
         st.seg.tracer = NULL_TRACER
-        left = st.capacity - booked
-        return {"class": cls, "capacity": st.capacity, "booked_peak": booked,
-                "available": left if left > 0 else 0,
-                "status": f"AVAILABLE {left}" if left > 0 else "WAITLIST"}
+        upper = max(0, st.capacity - booked)
+        exact = self.exact_free_count(number, start_date, cls, i, j) if upper else 0
+        out = {"class": cls, "capacity": st.capacity, "booked_peak": booked,
+               "upper_bound": upper, "available": exact}
+        if exact:
+            out["status"] = f"AVAILABLE {exact}"
+        elif upper and self.split_plan(number, start_date, cls, i, j) is not None:
+            out["status"] = "BERTH CHANGE"
+        else:
+            out["status"] = "WAITLIST"
+        return out
+
+    def split_plan(self, number, start_date, cls, i, j):
+        """Fewest berths that cover i..j when no single berth is free for all of it.
+
+        Greedy interval cover: from the current stop, take the free berth whose free
+        run reaches furthest, jump to where it ends, repeat. Taking the furthest
+        reach each time is optimal (no plan with fewer changes exists).
+        O(changes x berths x segments). Returns [(berth info, from, to)] or None.
+        """
+        st = self.state(number, start_date, cls)
+        plan, at = [], i
+        while at < j:
+            best, reach = None, at
+            for c in range(st.coaches):
+                for b in range(1, st.layout.berths + 1):
+                    bits = st.bits(c, b)
+                    k = at
+                    while k < j and not bits.get(k):
+                        k += 1
+                    if k > reach:
+                        best, reach = (c, b), k
+            if best is None:
+                return None
+            plan.append((st.berth_info(*best), at, reach))
+            at = reach
+        return plan
 
     # berth scan (source of truth) ----------------------------------------
     def free_berths(self, number, start_date, cls, i, j):

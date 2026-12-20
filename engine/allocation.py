@@ -61,11 +61,15 @@ class AllocationService:
         return [self.inventory.hold(number, start_date, cls, i, j, c, b) for c, b in chosen]
 
     # group -----------------------------------------------------------------
-    def _group(self, number, start_date, cls, i, j, passengers):
+    def plan_group(self, number, start_date, cls, i, j, passengers):
+        """Dry run of group seating: the best placement and its search trace. Holds nothing.
+
+        Returns (best or None, tried) where best = (coach, result, tracer) and tried
+        lists every coach searched with its outcome.
+        """
         st = self.inventory.state(number, start_date, cls)
         people = [{"need_lower": needs_lower(p), "pref": p.get("pref")} for p in passengers]
-        best = None
-        best_trace = None
+        best, tried = None, []
         for coach in range(st.coaches):
             t = Tracer(max_steps=400)
 
@@ -73,19 +77,28 @@ class AllocationService:
                 return not st.bits(c, berth).any_in(i, j - 1)
 
             r = seat_group(free, st.layout.bays, people, tracer=t)
+            tried.append({"coach": st.layout.coach_label(coach), "placement": r["placement"],
+                          "span": r.get("span"), "calls": r["calls"]})
             if r["placement"] is not None and (best is None or r["span"] < best[1]["span"]):
-                best = (coach, r)
-                best_trace = t
+                best = (coach, r, t)
                 if r["span"] == 1:
                     break
+        return best, tried
+
+    def group_inspector(self, st, coach, r, t):
+        snap = {"type": "recursion", "coach": st.layout.coach_label(coach), "scope": r["scope"],
+                "bays": r["bays"], "placement": r["placement"], "calls": r["calls"]}
+        return payload("backtracking", "seat_group", "pruned search", snap, t)
+
+    def _group(self, number, start_date, cls, i, j, passengers):
+        best, _ = self.plan_group(number, start_date, cls, i, j, passengers)
+        st = self.inventory.state(number, start_date, cls)
         if best is None:
             return None, payload("backtracking", "seat_group", "pruned search",
                                  {"type": "recursion", "result": "no group placement"})
-        coach, r = best
+        coach, r, t = best
         placed = [self.inventory.hold(number, start_date, cls, i, j, coach, b) for b in r["placement"]]
-        snap = {"type": "recursion", "coach": st.layout.coach_label(coach), "scope": r["scope"],
-                "bays": r["bays"], "placement": r["placement"], "calls": r["calls"]}
-        return placed, payload("backtracking", "seat_group", "pruned search", snap, best_trace)
+        return placed, self.group_inspector(st, coach, r, t)
 
     # one by one ------------------------------------------------------------
     def _individual(self, number, start_date, cls, i, j, passengers):
