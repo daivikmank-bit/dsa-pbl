@@ -10,6 +10,7 @@ import EdgeCases from './screens/EdgeCases'
 import Home from './screens/Home'
 import Pnr from './screens/Pnr'
 import Results from './screens/Results'
+import Story from './screens/Story'
 
 // the control-room screens carry Recharts: load them on first visit
 const Admin = lazy(() => import('./screens/Admin'))
@@ -18,6 +19,7 @@ const TatkalArena = lazy(() => import('./screens/TatkalArena'))
 
 // Passenger journey first, then the control-room screens.
 const NAV: { to: string; label: string; code: string; ops?: boolean }[] = [
+  { to: '/story', label: 'Story demo', code: '★' },
   { to: '/', label: 'Search', code: '01' },
   { to: '/results', label: 'Journeys', code: '02' },
   { to: '/coach', label: 'Coaches', code: '03' },
@@ -91,6 +93,7 @@ function Screens() {
           <Route path="/" element={<Home />} />
           <Route path="/search" element={<Navigate to="/" replace />} />
           <Route path="/edge-cases" element={<EdgeCases />} />
+          <Route path="/story" element={<Story />} />
           <Route path="/results" element={<Results />} />
           <Route path="/coach" element={<Coach />} />
           <Route path="/booking" element={<Booking />} />

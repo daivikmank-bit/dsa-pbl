@@ -86,6 +86,13 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
   with each panel's real structure inline. The Inspector docks on the right (resizable,
   collapsible, fullscreen, history, step player with speed) and only appears in Developer
   Mode. Projector and reduced-motion toggles in the top bar.
+- [x] Story demo (`/story`, first tab): one family's journey from search to issued ticket in nine
+  chapters, each hitting an edge case on the live backend (typo search, phantom availability, Back
+  in the form, group split by someone else's unpaid hold, hold expiry, double-click on Pay,
+  segment-wise waitlist promotion, PNR lookup and day reports). The DS Inspector shows a
+  "How it's solved" card for each chapter above the real structures. Every step replays the
+  story from a clean run (train 20601 on 2027-03-05), so Back/Next/Restart are deterministic.
+  Engine: `engine/story.py`; API: `POST /story/{n}`; tests: `tests/engine/test_story.py`.
 - [ ] Still for people, not code: rehearse three times, record the backup video, print the
   complexity table, re-run `bench.py` on the demo laptop
 
