@@ -9,7 +9,7 @@ TRAIN, DATE = "20601", "2027-01-15"
 
 @pytest.fixture(autouse=True)
 def reset():
-    assert client.post("/demo/reset").status_code == 200
+    assert client.post("/demo/reset", params={"bookings": False}).status_code == 200
 
 
 def body(r, status=200):
@@ -121,8 +121,8 @@ def test_reset_restores_empty_state():
     b = body(client.post("/booking", json={"train": TRAIN, "from": "NDLS", "to": "PUNE", "date": DATE,
                                            "class": "SL", "passengers": [{"name": "X", "age": 30}]}))
     pnr = b["result"]["pnr"]
-    d = body(client.post("/demo/reset"))
-    assert d["result"]["seconds"] < 2
+    d = body(client.post("/demo/reset", params={"bookings": False}))
+    assert d["result"]["seconds"] < 2 and d["result"]["seeded_bookings"] == 0
     body(client.get(f"/pnr/{pnr}"), 404)
 
 

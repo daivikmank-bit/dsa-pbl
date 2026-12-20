@@ -17,9 +17,10 @@ export default function Booking() {
     date: params.get('date') ?? '', class: params.get('class') ?? '',
   }
   const together0 = params.get('together') === '1'
+  const berths = (params.get('berths') ?? '').split(',').filter(Boolean)
   const [session, setSession] = useState<SessionState | null>(null)
   const [people, setPeople] = useState<PassengerIn[]>(
-    together0 ? [blank(), blank(), blank(), blank()] : [blank()],
+    together0 ? [blank(), blank(), blank(), blank()] : berths.length ? berths.map(blank) : [blank()],
   )
   const [quota, setQuota] = useState<'GN' | 'SS' | 'LD'>('GN')
   const [tatkal, setTatkal] = useState(false)
@@ -157,10 +158,17 @@ export default function Booking() {
             <label><input type="checkbox" checked={tatkal} onChange={(e) => setTatkal(e.target.checked)} /> Tatkal</label>
             <label><input type="checkbox" checked={together} onChange={(e) => setTogether(e.target.checked)} /> Seat us together</label>
           </div>
-          <p className="muted small">Passengers aged 60+ get a lower berth first.</p>
+          {berths.length > 0 ? (
+            <p className={berths.length === people.length ? 'muted small' : 'error small'}>
+              Berths picked on the coach screen: {berths.join(', ')} (one per passenger, in order).
+            </p>
+          ) : (
+            <p className="muted small">Passengers aged 60+ get a lower berth first.</p>
+          )}
           <div className="actions">
             <button disabled={busy} onClick={back}>Back</button>
-            <button className="primary" disabled={busy} onClick={() => push('passengers', { passengers: people, quota, tatkal, together })}>
+            <button className="primary" disabled={busy || (berths.length > 0 && berths.length !== people.length)}
+              onClick={() => push('passengers', { passengers: people, quota, tatkal, together, berths: berths.length ? berths : null })}>
               Continue
             </button>
           </div>

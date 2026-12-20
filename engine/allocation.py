@@ -27,9 +27,15 @@ class AllocationService:
     def __init__(self, inventory):
         self.inventory = inventory
 
-    def allocate(self, number, start_date, cls, i, j, passengers, together=False):
-        """Hold berths; returns (list of berth info or None per passenger, inspector list)."""
+    def allocate(self, number, start_date, cls, i, j, passengers, together=False, chosen=None):
+        """Hold berths; returns (list of berth info or None per passenger, inspector list).
+
+        ``chosen``: optional (coach index, berth) per passenger, picked on the
+        coach screen. All must be free for the stretch, or nothing is held.
+        """
         inspectors = []
+        if chosen:
+            return self._chosen(number, start_date, cls, i, j, passengers, chosen), inspectors
         if together and GROUP_MIN <= len(passengers) <= GROUP_MAX:
             placed, insp = self._group(number, start_date, cls, i, j, passengers)
             inspectors.append(insp)
@@ -39,6 +45,20 @@ class AllocationService:
         if insp:
             inspectors.append(insp)
         return placed, inspectors
+
+    def _chosen(self, number, start_date, cls, i, j, passengers, chosen):
+        from engine.inventory import SeatClash
+        st = self.inventory.state(number, start_date, cls)
+        if len(chosen) != len(passengers):
+            raise SeatClash("pick one berth per passenger")
+        for k, (coach, berth) in enumerate(chosen):
+            if not (0 <= coach < st.coaches and 1 <= berth <= st.layout.berths):
+                raise SeatClash(f"no berth {st.layout.coach_label(coach)}-{berth} in {cls}")
+            if chosen.index((coach, berth)) != k:
+                raise SeatClash("the same berth was picked twice")
+            if st.bits(coach, berth).any_in(i, j - 1):
+                raise SeatClash(f"{st.layout.coach_label(coach)}-{berth} was just taken for part of your trip")
+        return [self.inventory.hold(number, start_date, cls, i, j, c, b) for c, b in chosen]
 
     # group -----------------------------------------------------------------
     def _group(self, number, start_date, cls, i, j, passengers):

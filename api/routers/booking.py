@@ -29,6 +29,7 @@ class PassengersStep(BaseModel):
     quota: Literal["GN", "SS", "LD"] = "GN"
     tatkal: bool = False
     together: bool = False
+    berths: list[str] | None = Field(None, max_length=6)  # e.g. ["S3-12"], picked on the coach screen
 
 
 class Step(BaseModel):
@@ -62,7 +63,7 @@ def step(sid: str, body: Step):
     elif body.kind == "passengers":
         p = PassengersStep(**data)
         data = {"passengers": [x.model_dump() for x in p.passengers], "quota": p.quota,
-                "tatkal": p.tatkal, "together": p.together}
+                "tatkal": p.tatkal, "together": p.together, "berths": p.berths}
     state, insp = system.booking.push_step(sid, body.kind, data)
     return ok(state, insp)
 
@@ -91,5 +92,5 @@ def quick_book(body: QuickBooking):
     booking, inspectors = system.booking.book(
         body.train, body.date, body.from_.upper(), body.to.upper(), body.class_,
         [p.model_dump() for p in body.passengers], quota=body.quota, tatkal=body.tatkal,
-        together=body.together)
+        together=body.together, berths=body.berths)
     return ok(booking, inspectors)

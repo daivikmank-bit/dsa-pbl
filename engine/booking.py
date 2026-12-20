@@ -114,7 +114,7 @@ class BookingService:
 
     # book ------------------------------------------------------------------
     def book(self, number, date, from_code, to_code, cls, passengers, quota="GN",
-             tatkal=False, together=False):
+             tatkal=False, together=False, berths=None):
         """Create a booking. Returns (booking view, inspector payloads)."""
         train = self.catalog.train(number)
         if cls not in train.classes:
@@ -133,7 +133,8 @@ class BookingService:
         people = self._check_passengers(passengers, cls, quota)
         fare = self.fare_service.fare_for_trip(train, cls, i, j, tatkal=tatkal)
 
-        placed, inspectors = self.allocation.allocate(number, start, cls, i, j, people, together)
+        chosen = self._parse_berths(cls, berths) if berths else None
+        placed, inspectors = self.allocation.allocate(number, start, cls, i, j, people, together, chosen)
         pnr = self._new_pnr(number, travel_date)
         self._created += 1
         booking = {
@@ -173,6 +174,18 @@ class BookingService:
                     self.daily_revenue.snapshot()),
         ]
         return self.view(booking), inspectors
+
+    @staticmethod
+    def _parse_berths(cls, berths):
+        """["S3-12", ...] -> [(coach index, berth number), ...]."""
+        lay = layout(cls)
+        out = []
+        for text in berths:
+            coach, _, num = str(text).upper().partition("-")
+            if not (coach.startswith(lay.prefix) and coach[1:].isdigit() and num.isdigit()):
+                raise BookingError(f"berth {text!r} is not a {cls} berth like {lay.prefix}1-12")
+            out.append((int(coach[1:]) - 1, int(num)))
+        return out
 
     def _label(self, booking, p):
         if p["status"] == "CNF":
@@ -272,6 +285,77 @@ class BookingService:
             return placed[0]
         return attempt
 
+    # seed bookings ------------------------------------------------------------
+    def export(self):
+        """Every booking in creation order, in the compact form restore() reads."""
+        rows = [self.pnrs.get(k) for k in self.pnrs.keys()]
+        from core.sorting import merge_sort
+        out = []
+        for b in merge_sort(rows, key=lambda b: b["created"]):
+            out.append({
+                "pnr": b["pnr"], "train": b["train"], "date": b["date"], "from": b["from"], "to": b["to"],
+                "class": b["class"], "quota": b["quota"], "tatkal": b["tatkal"],
+                "passengers": [{"name": p["name"], "age": p["age"], "gender": p["gender"], "pref": p["pref"],
+                                "status": p["status"],
+                                "berth": None if p["berth"] is None else
+                                [p["berth"]["coach_index"], p["berth"]["berth"]]} for p in b["passengers"]],
+            })
+        return out
+
+    def restore(self, records):
+        """Load bookings saved by export() without re-running allocation.
+
+        Confirmed passengers re-hold their recorded berths (O(segments) each);
+        waiting passengers rejoin RAC / the waitlist in their original order.
+        Per-day totals are summed into arrays and the Fenwick trees are built
+        in O(n). Much faster than replaying book() for 3,000 bookings.
+        """
+        counts = [0] * WINDOW_DAYS
+        revenue = [0] * WINDOW_DAYS
+        for r in records:
+            train = self.catalog.train(r["train"])
+            i, j = train.stretch(r["from"], r["to"])
+            travel_date = parse_date(r["date"])
+            start = train.start_date_for(i, travel_date)
+            fare = self.fare_service.fare_for_trip(train, r["class"], i, j, tatkal=r["tatkal"])
+            self._created += 1
+            pnr = r["pnr"]
+            booking = {
+                "pnr": pnr, "train": train.number, "train_name": train.name,
+                "date": travel_date.isoformat(), "start_date": start.isoformat(),
+                "from": r["from"], "to": r["to"], "i": i, "j": j, "class": r["class"],
+                "quota": r["quota"], "tatkal": r["tatkal"], "created": self._created,
+                "dep": train.stops[i]["dep"], "arr": train.stops[j]["arr"],
+                "fare": fare, "total_fare": fare["per_passenger"] * len(r["passengers"]),
+                "refunded": 0, "passengers": [],
+            }
+            for k, p in enumerate(r["passengers"]):
+                person = {"name": p["name"], "age": p["age"], "gender": p["gender"], "pref": p["pref"]}
+                entry_id = f"{pnr}/{k + 1}"
+                berth = None
+                if p["status"] == "CNF":
+                    berth = self.inventory.hold(train.number, start, r["class"], i, j, p["berth"][0], p["berth"][1])
+                    status = "CNF"
+                else:
+                    status = self.waitlist.add(train.number, start, r["class"], {
+                        "id": entry_id, "pnr": pnr, "p": k, "i": i, "j": j, "quota": r["quota"],
+                        "name": p["name"], "from": r["from"], "to": r["to"], "passenger": person})
+                q = dict(person, id=entry_id, status=status, berth=berth)
+                q["booked_as"] = self._label(booking, q)
+                booking["passengers"].append(q)
+            self.pnrs.put(pnr, booking)
+            self.by_date.insert((booking["date"], pnr), pnr)
+            key = (train.number, booking["date"])
+            used = int(pnr[-3:]) + 1
+            if self._pnr_counter.get(key, 0) < used:
+                self._pnr_counter.put(key, used)
+            day = self._day_index(travel_date)
+            counts[day] += 1
+            revenue[day] += booking["total_fare"]
+        self.daily_count.build(counts)
+        self.daily_revenue.build(revenue)
+        return len(records)
+
     # date range / reports ---------------------------------------------------
     def bookings_between(self, d1, d2):
         t = Tracer()
@@ -355,6 +439,6 @@ class BookingService:
         tr, ps = st["train"], st["passengers"]
         result = self.book(tr["train"], tr["date"], tr["from"], tr["to"], tr["class"], ps["passengers"],
                            quota=ps.get("quota", "GN"), tatkal=bool(ps.get("tatkal")),
-                           together=bool(ps.get("together")))
+                           together=bool(ps.get("together")), berths=ps.get("berths") or None)
         self.sessions.delete(sid)
         return result

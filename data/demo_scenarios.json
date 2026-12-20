@@ -1,0 +1,170 @@
+{
+  "seed": 42,
+  "date": "2027-01-15",
+  "note": "Everything here is reproducible after POST /demo/reset.",
+  "steps": [
+    {
+      "time": "1:00",
+      "screen": "Search",
+      "action": "Type 'Ben', then the typo 'Bengalru'",
+      "data": {
+        "prefix": "Ben",
+        "typo": "Bengalru",
+        "expect": "SBC"
+      }
+    },
+    {
+      "time": "1:45",
+      "screen": "Results",
+      "action": "Connecting routes ASR -> MYS: Fastest, Cheapest, Fewest changes",
+      "data": {
+        "from": "ASR",
+        "to": "MYS"
+      }
+    },
+    {
+      "time": "2:30",
+      "screen": "Coach",
+      "action": "Sell S3-12 NDLS->PUNE, then PUNE->SBC on the same berth",
+      "data": {
+        "train": "20601",
+        "date": "2027-01-15",
+        "coach": "S3",
+        "berth": 12,
+        "first": [
+          "NDLS",
+          "PUNE"
+        ],
+        "second": [
+          "PUNE",
+          "SBC"
+        ],
+        "second_travel_date": "2027-01-16"
+      }
+    },
+    {
+      "time": "3:30",
+      "screen": "Booking",
+      "action": "Seat my family together (4), one passenger aged 65",
+      "data": {
+        "train": "20601",
+        "date": "2027-01-15",
+        "from": "NDLS",
+        "to": "SBC",
+        "class": "SL",
+        "passengers": [
+          {
+            "name": "Asha",
+            "age": 65,
+            "gender": "F"
+          },
+          {
+            "name": "Ravi",
+            "age": 38,
+            "gender": "M"
+          },
+          {
+            "name": "Meera",
+            "age": 35,
+            "gender": "F"
+          },
+          {
+            "name": "Kiran",
+            "age": 9,
+            "gender": "M"
+          }
+        ]
+      }
+    },
+    {
+      "time": "4:15",
+      "screen": "Booking",
+      "action": "Go forward two steps, press Back, show the fare breakdown",
+      "data": {
+        "train": "20601",
+        "class": "3A",
+        "from": "NDLS",
+        "to": "PUNE",
+        "date": "2027-01-15"
+      }
+    },
+    {
+      "time": "5:00",
+      "screen": "Tatkal Arena",
+      "action": "10,000 users + 200 bots, both modes",
+      "data": {
+        "users": 10000,
+        "bots": 200,
+        "seats": 400,
+        "seed": 42,
+        "server_rps": 50
+      }
+    },
+    {
+      "time": "6:15",
+      "screen": "PNR",
+      "action": "Cancel a confirmed 2A ticket on the demo run; RAC and waitlist move up",
+      "data": {
+        "cancel_pnr": "7120115000",
+        "waiting": [
+          {
+            "pnr": "7120115048",
+            "status": "RAC 1",
+            "quota": "GN"
+          },
+          {
+            "pnr": "7120115049",
+            "status": "WL 1",
+            "quota": "GN"
+          },
+          {
+            "pnr": "7120115050",
+            "status": "WL 1",
+            "quota": "LD"
+          },
+          {
+            "pnr": "7120115051",
+            "status": "WL 1",
+            "quota": "SS"
+          }
+        ],
+        "train": "20601",
+        "start_date": "2027-01-15",
+        "class": "2A"
+      }
+    },
+    {
+      "time": "7:00",
+      "screen": "Admin",
+      "action": "Block ASR-CDG; bookings 2027-01-10..2027-01-20; add a train",
+      "data": {
+        "block": [
+          "ASR",
+          "CDG"
+        ],
+        "range": [
+          "2027-01-10",
+          "2027-01-20"
+        ],
+        "new_train": {
+          "number": "20699",
+          "name": "Demo Link Express",
+          "type": "Express",
+          "route": [
+            "NDLS",
+            "AGC",
+            "VGLJ",
+            "BPL"
+          ],
+          "departs": "07:00"
+        }
+      }
+    },
+    {
+      "time": "7:45",
+      "screen": "Complexity",
+      "action": "Benchmark charts from scripts/bench.py",
+      "data": {}
+    }
+  ]
+}

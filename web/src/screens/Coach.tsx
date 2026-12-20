@@ -118,18 +118,15 @@ export default function Coach() {
             )}
           </div>
           <div className="actions">
-            <Link className="button primary" to={`/booking?train=${train}&from=${from}&to=${to}&date=${date}&class=${view.class}`}>
-              Book {view.class}
+            <Link className="button primary" to={`/booking?train=${train}&from=${from}&to=${to}&date=${date}&class=${view.class}${selected.length ? `&berths=${selected.map((b) => `${view.coach}-${b}`).join(',')}` : ''}`}>
+              {selected.length ? `Book ${selected.map((b) => `${view.coach}-${b}`).join(', ')}` : `Book ${view.class}`}
             </Link>
             <Link className="button" to={`/booking?train=${train}&from=${from}&to=${to}&date=${date}&class=${view.class}&together=1`}>
               Seat my family together
             </Link>
-            {selected.length > 0 && (
-              <span className="muted">
-                Looking at {selected.map((b) => `${view.coach}-${b}`).join(', ')}. RailFix picks berths for you by best fit,
-                lower berths for seniors.
-              </span>
-            )}
+            <span className="muted small">
+              {selected.length ? 'One picked berth per passenger.' : 'Pick berths, or let RailFix choose by best fit (lower berths for seniors).'}
+            </span>
           </div>
         </>
       )}

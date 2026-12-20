@@ -38,7 +38,10 @@ export default function TreeView({ snap, step }: { snap: Record<string, unknown>
   const { placed, width, depth } = layoutTree(root)
   const hot = hits(step)
   const path = new Set(((snap.path as unknown[]) ?? []).map(String))
-  const dx = kind === 'bplus' ? 70 : kind === 'nary' ? 90 : 46
+  // Space columns by the longest (truncated) label so neighbours never overlap.
+  let longest = 0
+  for (const p of placed) longest = Math.max(longest, Math.min(14, p.node.label.length))
+  const dx = Math.max(kind === 'bplus' ? 70 : kind === 'nary' ? 90 : 46, longest * 7 + 18)
   const dy = 58
   const W = width * dx + 20
   const H = (depth + 1) * dy + 10

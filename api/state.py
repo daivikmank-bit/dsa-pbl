@@ -2,7 +2,7 @@
 
 from engine.system import RailFix
 
-system = RailFix()
+system = RailFix(load_bookings=True)
 
 
 def ok(result, inspector=None):
