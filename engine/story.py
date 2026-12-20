@@ -16,7 +16,7 @@ therefore deterministic: Next, Back and Restart always show the same result.
 
 import datetime as dt
 
-from core.tracer import Tracer
+from core.tracer import NULL_TRACER, Tracer
 from engine.booking import HOLD_SECONDS
 from engine.inspector import payload
 from engine.layouts import layout
@@ -24,6 +24,12 @@ from engine.layouts import layout
 TRAIN = "20601"
 STORY_DATE = dt.date(2027, 3, 5)
 FROM, TO = "NDLS", "SBC"
+FREE_BAY = 5        # 3A: this bay (0-based) of the last coach is left free for the family
+ROHAN_GROUP = 5     # ...and Rohan's unpaid group holds this many of its berths
+SPLIT_AT = "PUNE"   # 2A: A1-48 is sold in two halves, Vikram's ending here
+DAY = f"{STORY_DATE.day} {STORY_DATE:%b}"            # "5 Mar"
+LONG_DAY = f"{STORY_DATE.day} {STORY_DATE:%B}"       # "5 March"
+REPORT_TO = (STORY_DATE + dt.timedelta(days=3)).isoformat()   # a run's bookings start within 3 days
 
 FAMILY = [
     {"name": "Asha Sharma", "age": 68, "gender": "F", "pref": None},
@@ -33,7 +39,7 @@ FAMILY = [
 ]
 
 CHAPTERS = [
-    ("setup", "Tonight's train", "Garden City Express on 5 March: what is already sold"),
+    ("setup", "Tonight's train", f"Garden City Express on {LONG_DAY}: what is already sold"),
     ("search", "Where to?", "A typo in the station name"),
     ("trains", "Which train?", "\"Available\" that is not really available"),
     ("details", "Passenger details", "Forgot to tick \"seat us together\": Back"),
@@ -51,6 +57,11 @@ def _pax(name, age=30, gender="M"):
 
 def _berth(b):
     return f"{b['coach']}-{b['berth']} {b['type']}" if b else "—"
+
+
+def _word(n):
+    """2 -> 'two' (story text reads better in words for small counts)."""
+    return ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] if 0 <= n <= 10 else str(n)
 
 
 def _S(structure, why, complexity):
@@ -80,8 +91,7 @@ class StoryService:
         self.ctx = {}
         out = None
         for n in range(k + 1):
-            cid, title, edge = CHAPTERS[n]
-            out = getattr(self, "_" + cid)()
+            out = getattr(self, "_" + CHAPTERS[n][0])()
         cid, title, edge = CHAPTERS[k]
         inspector = out.pop("inspector", [])
         result = dict(out, n=k, id=cid, title=title, edge=edge, total=len(CHAPTERS),
@@ -109,6 +119,23 @@ class StoryService:
         sid = self.sys.booking.start_session()[0]["id"]
         self._sessions.append(sid)
         return sid
+
+    @staticmethod
+    def _coach_of(held):
+        """'B3-41 LB' -> 'B3'"""
+        return held.split("-")[0]
+
+    @staticmethod
+    def _bay_of(held, cls="3A"):
+        """'B3-41 LB' -> 6 (bays numbered from 1, as on the coach map)"""
+        return layout(cls).bay_of(int(held.split()[0].split("-")[1])) + 1
+
+    def _map_coaches(self):
+        """Coaches drawn on the coach map: the first 3A coach and the one with the free bay."""
+        return [0, self.sys.catalog.train(TRAIN).classes["3A"] - 1]
+
+    def _bays(self, held):
+        return sorted({self._bay_of(h) for h in held})
 
     def _ij(self, frm=FROM, to=TO):
         return self.sys.catalog.train(TRAIN).stretch(frm, to)
@@ -153,30 +180,41 @@ class StoryService:
     def _setup(self):
         lay3 = layout("3A")
         coaches3 = self.sys.catalog.train(TRAIN).classes["3A"]
-        # 3A: coach B1 keeps one free lower berth per bay; coach B3 keeps bay 6 (B3-41..48) free.
-        free3 = {(0, bay[0][0]) for bay in lay3.bays} | {(coaches3 - 1, b) for b, _ in lay3.bays[5]}
+        # 3A: the first coach keeps one free lower berth per bay; the last keeps bay FREE_BAY free.
+        last = coaches3 - 1
+        bay_berths = [b for b, _ in lay3.bays[FREE_BAY]]
+        free3 = {(0, bay[0][0]) for bay in lay3.bays} | {(last, b) for b in bay_berths}
         self._sell("3A", [f"B{c + 1}-{b}" for c in range(coaches3) for b in range(1, lay3.berths + 1)
                           if (c, b) not in free3])
+        self.ctx["free_coach"] = f"B{last + 1}"
+        self.ctx["free_bay"] = FREE_BAY + 1
+        self.ctx["free_bay_berths"] = [f"B{last + 1}-{b}" for b in bay_berths]
         # 1A: half the berths sold NDLS->BPL, the other half BPL->SBC (no berth free end to end).
-        self._sell("1A", [f"H1-{b}" for b in range(1, 13)], FROM, "BPL")
-        self._sell("1A", [f"H1-{b}" for b in range(13, 25)], "BPL", TO)
-        # 2A: full end to end, except A1-48, sold in two halves (Vikram NDLS->PUNE, then PUNE->SBC).
-        lay2 = layout("2A")
-        self._sell("2A", [f"A1-{b}" for b in range(1, lay2.berths)])
-        vikram, _ = self._book(FROM, "PUNE", "2A", [_pax("Vikram Rao", 50)], berths=["A1-48"])
-        self._book("PUNE", TO, "2A", [_pax("Lata Iyer", 44, "F")], berths=["A1-48"])
+        n1 = layout("1A").berths
+        half = n1 // 2
+        self._sell("1A", [f"H1-{b}" for b in range(1, half + 1)], FROM, "BPL")
+        self._sell("1A", [f"H1-{b}" for b in range(half + 1, n1 + 1)], "BPL", TO)
+        # 2A: full end to end, except the last berth, sold in two halves (Vikram, then Lata).
+        n2 = layout("2A").berths
+        split_berth = f"A1-{n2}"
+        self._sell("2A", [f"A1-{b}" for b in range(1, n2)])
+        vikram, _ = self._book(FROM, SPLIT_AT, "2A", [_pax("Vikram Rao", 50)], berths=[split_berth])
+        self._book(SPLIT_AT, TO, "2A", [_pax("Lata Iyer", 44, "F")], berths=[split_berth])
         self.ctx["vikram"] = vikram["pnr"]
-        # Rohan's group of five reaches the payment page first, holding B3-41..45 (not paid yet).
+        self.ctx["split_berth"] = split_berth
+        # Rohan's group reaches the payment page first, holding part of the free bay (not paid yet).
         bk = self.sys.booking
         sid = self._start()
         bk.push_step(sid, "train", self._train_step("3A"))
-        bk.push_step(sid, "passengers", {"passengers": [_pax(f"Rohan's friend {n}") for n in range(1, 5)]
+        bk.push_step(sid, "passengers", {"passengers": [_pax(f"Rohan's friend {n}") for n in range(1, ROHAN_GROUP)]
                                          + [_pax("Rohan Gupta", 27)],
-                                         "berths": [f"B3-{b}" for b in range(41, 46)]})
+                                         "berths": self.ctx["free_bay_berths"][:ROHAN_GROUP]})
         st, _ = bk.push_step(sid, "review", {})
         self.ctx["rohan"] = sid
         self.ctx["rohan_hold"] = st["review"]["hold"]["held"]
 
+        train = self.sys.catalog.train(TRAIN)
+        dep = train.stops[0]["dep"]
         i, j = self._ij()
         inv = self.sys.inventory
         rows = []
@@ -186,23 +224,27 @@ class StoryService:
         t = Tracer()
         inv.availability(TRAIN, STORY_DATE, "3A", i, j, tracer=t)
         return {
-            "headline": "The train is already busy, and Rohan's group is holding 5 berths without paying.",
+            "headline": f"The train is already busy, and Rohan's group is holding {len(self.ctx['rohan_hold'])} "
+                        "berths without paying.",
             "visual": {"kind": "classes", "rows": [{"cls": r[0], "capacity": r[1], "free": r[3], "status": r[4]}
                                                   for r in rows]},
             "screen": {
-                "lede": "Before the family opens the app, the 20:00 Garden City Express is already busy. "
+                "lede": f"Before the family opens the app, the {dep} {train.name} is already busy. "
                         "Everything below was booked through the same booking service the family will use.",
-                "facts": [["Train", "20601 Garden City Express"], ["Run", "Fri 5 Mar 2027, NDLS 20:00"],
-                          ["Route", "NDLS → AGC → VGLJ → BPL → ET → BSL → PUNE → SUR → GTL → SBC (2,478 km)"],
-                          ["Bookings already made", self.sys.booking.bookings_between(self.date, "2027-03-08")[0].__len__()]],
+                "facts": [["Train", f"{TRAIN} {train.name}"],
+                          ["Run", f"{STORY_DATE:%a} {DAY} {STORY_DATE.year}, {FROM} {dep}"],
+                          ["Route", " → ".join(s["code"] for s in train.stops) + f" ({train.stops[-1]['km']:,} km)"],
+                          ["Bookings already made", len(self.sys.booking.bookings_between(self.date, REPORT_TO)[0])]],
                 "table": {"title": "Whole-trip availability NDLS → SBC",
                           "columns": ["Class", "Berths", "Busiest segment", "Free end to end", "Status"],
                           "rows": rows},
                 "timeline": [
-                    "3A: coach B1 has one free lower berth in each bay; coach B3 has bay 6 (B3-41..48) free.",
-                    "1A: H1-1..12 are sold NDLS→BPL and H1-13..24 BPL→SBC.",
-                    "2A: full, except A1-48, which is sold in two halves: Vikram NDLS→PUNE and Lata PUNE→SBC.",
-                    f"Rohan's group of five is on the payment page, holding {', '.join(self.ctx['rohan_hold'])} "
+                    f"3A: coach B1 has one free lower berth in each bay; coach {self.ctx['free_coach']} has bay "
+                    f"{self.ctx['free_bay']} ({self.ctx['free_bay_berths'][0]}..{self.ctx['free_bay_berths'][-1].split('-')[1]}) free.",
+                    f"1A: H1-1..{half} are sold NDLS→BPL and H1-{half + 1}..{n1} BPL→SBC.",
+                    f"2A: full, except {split_berth}, which is sold in two halves: Vikram NDLS→{SPLIT_AT} "
+                    f"and Lata {SPLIT_AT}→SBC.",
+                    f"Rohan's group of {_word(ROHAN_GROUP)} is on the payment page, holding {', '.join(self.ctx['rohan_hold'])} "
                     f"for {HOLD_SECONDS // 60} minutes.",
                 ],
             },
@@ -287,16 +329,17 @@ class StoryService:
                        "berths": [{"label": f"H1-{b['berth']}", "type": b["type"], "bits": b["bits"]}
                                   for b in h1["berths"]]},
             "screen": {
-                "lede": f"{len(rows)} direct train{'s run' if len(rows) != 1 else ' runs'} NDLS → SBC on 5 March. "
-                        "Ravi first looks at 1A on the Garden City Express.",
-                "table": {"title": "20601 Garden City Express, NDLS 20:00 → SBC",
+                "lede": f"{len(rows)} direct train{'s run' if len(rows) != 1 else ' runs'} {FROM} → {TO} on {LONG_DAY}. "
+                        f"Ravi first looks at 1A on the {train.name}.",
+                "table": {"title": f"{TRAIN} {train.name}, {FROM} {train.stops[0]['dep']} → {TO}",
                           "columns": ["Class", "Simple counter shows", "RailFix shows", "Fare"],
                           "rows": [[c, f"AVAILABLE {a['upper_bound']}" if a["upper_bound"] else "WAITLIST",
                                     a["status"], f"₹{fares[c]:,}"]
                                    for c, a in avail.items()]},
                 "compare": {
-                    "simple": f"1A: capacity minus the busiest segment = AVAILABLE {counter}. Ravi pays for four; "
-                              "no berth is free end to end, so all four tickets come out waitlisted.",
+                    "simple": f"1A: capacity minus the busiest segment = AVAILABLE {counter}. Ravi pays for "
+                              f"{_word(len(FAMILY))}; no berth is free end to end, so all {_word(len(FAMILY))} tickets "
+                              "come out waitlisted.",
                     "railfix": f"1A: {a1['status']}. The segment tree's {a1['upper_bound']} is only an upper bound; "
                                f"the berth scan finds {a1['available']} berths free for the whole trip. A berth-change "
                                f"plan exists ({' then '.join(f'{_berth(b)} {codes[x]}→{codes[y]}' for b, x, y in plan)}), "
@@ -306,8 +349,8 @@ class StoryService:
             },
             "explain": {
                 "short": "Segment tree gives a fast upper bound; the bit-array scan gives the exact count.",
-                "problem": "Counting \"capacity minus seats sold on the busiest segment\" says 12 berths are free in "
-                           "1A. But the free berths are free on different halves of the trip, so none can be sold "
+                "problem": f"Counting \"capacity minus seats sold on the busiest segment\" says {counter} berths are "
+                           "free in 1A. But the free berths are free on different halves of the trip, so none can be sold "
                            "for the whole journey: the passenger finds out only after paying.",
                 "fix": "Two-level check. The segment tree answers \"is any segment full?\" in O(log n): if the "
                        "answer is yes, the class is sold out with no scan. Otherwise the berth bit arrays are "
@@ -330,31 +373,30 @@ class StoryService:
         bk = self.sys.booking
         sid = self._start()
         self.ctx["sid"] = sid
-        _, i1 = bk.push_step(sid, "train", self._train_step("3A"))
-        _, i2 = bk.push_step(sid, "passengers", {"passengers": FAMILY, "together": False})
-        stack_wrong = i2["snapshot"]["items"] if isinstance(i2, dict) and "items" in i2["snapshot"] else None
+        bk.push_step(sid, "train", self._train_step("3A"))
+        bk.push_step(sid, "passengers", {"passengers": FAMILY, "together": False})
         _, i3 = bk.back(sid)
         st, i4 = bk.push_step(sid, "passengers", {"passengers": FAMILY, "together": True})
         return {
             "headline": "He forgot to tick \"seat us together\". Back pops one step; nothing is typed again.",
-            "big": {"simple": ["4 passengers", "typed again after Back"],
+            "big": {"simple": [f"{len(FAMILY)} passengers", "typed again after Back"],
                     "railfix": ["0", "retyped: Back is a pop"]},
             "visual": {"kind": "stack", "frames": [
                 {"label": "Next, Next", "items": ["train · 20601 3A", "passengers · together ✗"]},
                 {"label": "Back = pop", "items": ["train · 20601 3A"], "popped": "passengers · together ✗"},
                 {"label": "Next = push", "items": ["train · 20601 3A", "passengers · together ✓"]}]},
             "screen": {
-                "lede": "Ravi enters the four passengers, reaches the next page and realises he forgot to tick "
+                "lede": f"Ravi enters the {_word(len(FAMILY))} passengers, reaches the next page and realises he forgot to tick "
                         "\"Seat us together\". He presses Back.",
                 "table": {"title": "Passengers", "columns": ["#", "Name", "Age", "Note"],
                           "rows": [[k + 1, p["name"], p["age"], "senior: needs a lower berth" if p["age"] >= 60
                                     else ("child" if p["age"] < 12 else "")] for k, p in enumerate(FAMILY)]},
-                "timeline": ["push train (20601, 3A, NDLS→SBC, 5 Mar)",
-                             "push passengers (4 people, together = no)",
+                "timeline": [f"push train ({TRAIN}, 3A, {FROM}→{TO}, {DAY})",
+                             f"push passengers ({len(FAMILY)} people, together = no)",
                              "Back: pop passengers. The train step underneath is untouched.",
-                             "push passengers (4 people, together = yes)"],
+                             f"push passengers ({len(FAMILY)} people, together = yes)"],
                 "compare": {
-                    "simple": "The browser Back button reloads the form: the train choice and all four "
+                    "simple": f"The browser Back button reloads the form: the train choice and all {_word(len(FAMILY))} "
                               "passengers are typed again, or the page is resubmitted.",
                     "railfix": f"Back pops one step off the session's stack; the step below it is exactly as it "
                                f"was. Session {sid} now holds: {' → '.join(st['history'])}.",
@@ -377,33 +419,36 @@ class StoryService:
     def _review(self):
         bk = self.sys.booking
         sid = self.ctx["sid"]
-        r, tried, bt = self._plan_group()
+        _, tried, bt = self._plan_group()
         st, insp = bk.push_step(sid, "review", {})
         hold = st["review"]["hold"]
         fare, fare_insp = bk.session_fare(sid)
-        lay = layout("3A")
         held = hold["held"] if hold else []
-        bays = sorted({lay.bay_of(int(h.split()[0].split("-")[1])) + 1 for h in held})
+        bays = self._bays(held)
         self.ctx["split_hold"] = held
+        self.ctx["split_bays"] = len(bays)
+        left = len(self.ctx["free_bay_berths"]) - len(self.ctx["rohan_hold"])
         return {
             "headline": "Rohan's unpaid group is sitting in the only free bay, so the family would be split.",
             "big": {"simple": [f"₹{fare['total']:,}", "paid before seeing the split"],
                     "railfix": ["₹0", "paid: the split is shown at review"]},
-            "visual": {"kind": "coaches", "coaches": self._coaches("3A", [0, 2], held, self.ctx["rohan_hold"])},
+            "visual": {"kind": "coaches", "coaches": self._coaches("3A", self._map_coaches(), held, self.ctx["rohan_hold"])},
             "screen": {
                 "lede": "Ravi reaches the review page. RailFix seats the group now, before any payment, and "
-                        "holds those berths for 10 minutes.",
-                "facts": [["Fare per person", f"₹{fare['per_passenger']:,}"], ["Total for 4", f"₹{fare['total']:,}"],
+                        f"holds those berths for {HOLD_SECONDS // 60} minutes.",
+                "facts": [["Fare per person", f"₹{fare['per_passenger']:,}"],
+                          [f"Total for {len(FAMILY)}", f"₹{fare['total']:,}"],
                           ["Held for", f"{HOLD_SECONDS // 60} minutes"],
-                          ["Bays used", f"{len(bays)} (bays {', '.join(map(str, bays))} of coach {held[0].split('-')[0] if held else '—'})"]],
+                          ["Bays used", f"{len(bays)} (bays {', '.join(map(str, bays))} of coach {self._coach_of(held[0]) if held else '—'})"]],
                 "table": {"title": "Group search, coach by coach (backtracking)",
                           "columns": ["Coach", "Placement found", "Bays spanned", "Recursive calls"],
                           "rows": [[x["coach"], ", ".join(map(str, x["placement"])) if x["placement"] else "none",
                                     x["span"] or "—", x["calls"]] for x in tried]},
-                "timeline": [f"Coach B3, bay 6 would fit the family, but Rohan's unpaid group holds "
-                             f"{', '.join(self.ctx['rohan_hold'])}: only 3 berths are left there.",
+                "timeline": [f"Coach {self.ctx['free_coach']}, bay {self.ctx['free_bay']} would fit the family, "
+                             f"but Rohan's unpaid group holds {', '.join(self.ctx['rohan_hold'])}: only {left} "
+                             f"berth{'s are' if left != 1 else ' is'} left there.",
                              f"Best placement available now: {', '.join(held)}.",
-                             "The family would be split across four bays. Ravi sees this before paying, "
+                             f"The family would be split across {_word(len(bays))} bays. Ravi sees this before paying, "
                              "so he decides to wait and presses Back."],
                 "compare": {
                     "simple": "No hold: the berths are chosen after payment. Ravi pays ₹" + f"{fare['total']:,}" +
@@ -440,26 +485,28 @@ class StoryService:
         top = bk.hold_heap.peek() if not bk.hold_heap.is_empty() else None
         # Ten minutes pass for Rohan's hold only: other users' holds are left alone.
         expired = bk.expire_holds(now=bk.clock() + HOLD_SECONDS + 1, only={self.ctx["rohan"]})
-        r, tried, bt = self._plan_group()
+        r, _, bt = self._plan_group()
         st, insp = bk.push_step(sid, "review", {})
         held = st["review"]["hold"]["held"]
         self.ctx["held"] = held
+        bays = self._bays(held)
         senior = held[0]
         return {
             "headline": "Rohan never pays. His hold expires off the heap, and the family gets one bay.",
-            "big": {"simple": ["4 bays", "family split, seats blocked"],
-                    "railfix": ["1 bay", f"Asha on {senior.split()[0]} (lower)"]},
-            "visual": {"kind": "coaches", "coaches": self._coaches("3A", [0, 2], held), "expired": self.ctx["rohan_hold"]},
+            "big": {"simple": [f"{self.ctx['split_bays']} bays", "family split, seats blocked"],
+                    "railfix": [f"{len(bays)} bay{'s' if len(bays) != 1 else ''}", f"Asha on {senior.split()[0]} (lower)"]},
+            "visual": {"kind": "coaches", "coaches": self._coaches("3A", self._map_coaches(), held),
+                       "expired": self.ctx["rohan_hold"]},
             "screen": {
-                "lede": "Ten minutes pass. Rohan's group never pays.",
+                "lede": f"{_word(HOLD_SECONDS // 60).capitalize()} minutes pass. Rohan's group never pays.",
                 "timeline": [
                     "Back from review: the family's split hold is released at once (its heap entry is now stale).",
                     f"Top of the hold heap: session {top['sid'] if top else '—'}, the earliest expiry.",
                     f"+{HOLD_SECONDS // 60} min: the heap pops {len(expired)} live hold(s); "
                     f"{', '.join(self.ctx['rohan_hold'])} go back on sale.",
                     "Stale entries (released by Back) are skipped when they reach the top: lazy deletion.",
-                    f"Ravi reviews again. Backtracking finds coach {r['placement'] and held[0].split('-')[0]} "
-                    f"bay 6 in {r['calls']} calls: {', '.join(held)}.",
+                    f"Ravi reviews again. Backtracking finds coach {self._coach_of(held[0])} "
+                    f"bay {', '.join(map(str, bays))} in {r['calls']} calls: {', '.join(held)}.",
                     f"Asha (68) is placed first, on {senior}.",
                 ],
                 "table": {"title": "Seats now held for the Sharmas",
@@ -471,7 +518,7 @@ class StoryService:
                     "railfix": "The expired hold is popped off the heap the next time anyone books, and the "
                                "family gets one bay with a lower berth for Asha.",
                 },
-                "facts": [["Bays used", 1], ["Asha's berth", senior], ["Hold expires in", f"{HOLD_SECONDS // 60} min"]],
+                "facts": [["Bays used", len(bays)], ["Asha's berth", senior], ["Hold expires in", f"{HOLD_SECONDS // 60} min"]],
             },
             "explain": {
                 "short": "The min-heap pops expired holds in O(log n); backtracking then finds the whole bay.",
@@ -480,7 +527,8 @@ class StoryService:
                 "fix": "Holds sit in a min-heap ordered by expiry time. Every booking call peeks at the top in O(1); "
                        "while the top has expired it is popped in O(log n) and its berths are released. Holds "
                        "already released by Back are left in the heap and skipped when they surface (lazy "
-                       "deletion), so Back stays O(1). The family's second search then finds bay 6 whole.",
+                       "deletion), so Back stays O(1). "
+                       f"The family's second search then finds bay {self.ctx['free_bay']} whole.",
                 "structures": [
                     _S("Min-heap", "expire holds in time order", "O(1) peek, O(log n) pop"),
                     _S("Backtracking", "seat the group again: one bay, senior on a lower berth", "pruned"),
@@ -497,7 +545,7 @@ class StoryService:
         first, insp1 = bk.confirm(sid)
         second, insp2 = bk.confirm(sid)          # the impatient second click
         self.ctx["pnr"] = first["pnr"]
-        rows = bk.bookings_between(self.date, "2027-03-08")[0]
+        rows = bk.bookings_between(self.date, REPORT_TO)[0]
         mine = [b for b in rows if b["train"] == TRAIN and any(p["name"] == "Ravi Sharma" for p in b["passengers"])]
         return {
             "headline": "The payment page is slow. Ravi clicks Pay twice.",
@@ -560,32 +608,40 @@ class StoryService:
         used = sum(km(w["i"], w["j"]) for w in waiters if any(p["pnr"] == w["pnr"] for p in confirmed))
         stops = [s["code"] for s in t.stops]
         ok = {p["pnr"] for p in confirmed}
-        lata = 6   # PUNE
+        berth = self.ctx["split_berth"]
+        vik = f"{stops[freed[0]]} → {stops[freed[1]]}"
+        head = names[w1["pnr"]].split()[0]
+        others = len(confirmed) - (1 if w1["pnr"] in ok else 0)
+        who = " and ".join(f"{names[p['pnr']]} ({stretch[p['pnr']]})" for p in confirmed)
+        fit = {1: "fits", 2: "both fit"}.get(len(confirmed), f"all {_word(len(confirmed))} fit")
         return {
-            "headline": "Vikram cancels NDLS → PUNE. The first person waiting doesn't fit; the next two do.",
-            "big": {"simple": [f"{1 if head_fits else 0} confirmed", f"A1-48 empty for {km(*freed):,} km"],
+            "headline": f"Vikram cancels {vik}. The first person waiting "
+                        + ("fits." if head_fits else
+                           f"doesn't fit; the next {_word(others)} do{'es' if others == 1 else ''}."),
+            "big": {"simple": [f"{1 if head_fits else 0} confirmed", f"{berth} empty for {km(*freed):,} km"],
                     "railfix": [f"{len(confirmed)} confirmed", f"only {km(*freed) - used:,} km empty"]},
-            "visual": {"kind": "berthline", "berth": "A1-48", "stops": stops,
+            "visual": {"kind": "berthline", "berth": berth, "stops": stops,
                        "pieces": [{"name": "Vikram (cancelled)", "a": freed[0], "b": freed[1], "state": "cancelled"},
-                                  {"name": "Lata", "a": lata, "b": len(stops) - 1, "state": "sold"}]
+                                  {"name": "Lata", "a": freed[1], "b": len(stops) - 1, "state": "sold"}]
                        + [{"name": names[w["pnr"]].split()[0], "a": w["i"], "b": w["j"], "state": "promoted"}
                           for w in waiters if w["pnr"] in ok],
                        "queue": [{"name": names[w["pnr"]], "journey": stretch[w["pnr"]], "was": before[w["pnr"]],
                                   "now": after[w["pnr"]], "ok": w["pnr"] in ok} for w in waiters]},
             "screen": {
-                "lede": "While the Sharmas pack, 2A is full. Three more people book it and go on RAC / the waitlist. "
-                        "Then Vikram cancels his NDLS → PUNE ticket on A1-48.",
+                "lede": f"While the Sharmas pack, 2A is full. {_word(len(waiters)).capitalize()} more people book it "
+                        f"and go on RAC / the waitlist. Then Vikram cancels his {vik} ticket on {berth}.",
                 "table": {"title": "2A waitlist before and after Vikram cancels",
                           "columns": ["Passenger", "Journey", "Before", "After"],
                           "rows": [[names[w["pnr"]], f"{w['from']} → {w['to']}", before[w["pnr"]], after[w["pnr"]]]
                                    for w in waiters]},
                 "compare": {
-                    "simple": f"Strict first in line: {before[w1['pnr']]} Nikhil needs NDLS→SBC, which the freed NDLS→PUNE "
-                              f"berth cannot cover, so nobody moves. A1-48 runs empty for {km(*freed):,} km.",
-                    "railfix": "Nikhil is skipped but keeps his place. "
-                               + " and ".join(f"{names[p['pnr']]} ({stretch[p['pnr']]})" for p in confirmed)
-                               + f" both fit inside the freed stretch and are confirmed on "
-                               f"{_berth(confirmed[0]['berth']) if confirmed else '—'}, one after the other.",
+                    "simple": f"Strict first in line: {before[w1['pnr']]} {head} needs {stretch[w1['pnr']]}, which the "
+                              f"freed {vik.replace(' ', '')} berth cannot cover, so nobody moves. {berth} runs empty "
+                              f"for {km(*freed):,} km.",
+                    "railfix": f"{head} is skipped but keeps his place. {who} {fit} inside the freed stretch and "
+                               f"{'are' if len(confirmed) != 1 else 'is'} confirmed on "
+                               f"{_berth(confirmed[0]['berth']) if confirmed else '—'}"
+                               + (", one after the other." if len(confirmed) > 1 else "."),
                 },
                 "facts": [["Refund to Vikram", f"₹{res['refund']:,}"],
                           ["Confirmed from waitlist", f"{len(confirmed)} (simple system: {1 if head_fits else 0})"],
@@ -595,10 +651,12 @@ class StoryService:
                 "short": "Each waiting passenger is tried against the freed stretch; whoever fits is seated.",
                 "problem": "A first-in-line waitlist stops at the first person who doesn't fit the freed berth, "
                            "so people behind who would fit stay waitlisted and the berth travels empty.",
-                "fix": "Cancelling clears the berth's bits for NDLS→PUNE and does a range −1 on the segment tree. "
-                       "Promotion then walks the quota max-heap and the general queue in order and tries each "
-                       "waiting passenger against the freed segments: anyone who fits is seated, anyone who "
-                       "doesn't keeps their place. Fatima (AGC→BPL) and Joseph (BPL→BSL) share A1-48.",
+                "fix": f"Cancelling clears the berth's bits for {vik.replace(' ', '')} and does a range −1 on the "
+                       "segment tree. Promotion then walks the quota max-heap and the general queue in order and "
+                       "tries each waiting passenger against the freed segments: anyone who fits is seated, anyone "
+                       "who doesn't keeps their place. "
+                       + " and ".join(f"{names[p['pnr']].split()[0]} ({stretch[p['pnr']]})" for p in confirmed)
+                       + (f" share {berth}." if len(confirmed) > 1 else f" gets {berth}." if confirmed else ""),
                 "structures": [
                     _S("Linked queue", "general waitlist, first come first served", "O(1) enqueue/dequeue"),
                     _S("Max-heap", "quota waitlists (senior, ladies) by priority", "O(log n)"),
@@ -618,10 +676,10 @@ class StoryService:
         day = bk._day_index(self.date)
         t = Tracer()
         bk.daily_revenue.tracer = t
-        revenue = bk.daily_revenue.range_sum(day, day) if hasattr(bk.daily_revenue, "range_sum") \
-            else bk.daily_revenue.prefix_sum(day) - (bk.daily_revenue.prefix_sum(day - 1) if day else 0)
-        from core.tracer import NULL_TRACER
-        bk.daily_revenue.tracer = NULL_TRACER
+        try:
+            revenue = bk.daily_revenue.range_sum(day, day)
+        finally:
+            bk.daily_revenue.tracer = NULL_TRACER
         fen = payload("fenwick_tree", f"revenue on {self.date} (prefix sums)", "O(log n)",
                       bk.daily_revenue.snapshot(), t)
         return {
@@ -632,8 +690,8 @@ class StoryService:
                 "ticket": b,
                 "tickets": [f],
                 "facts": [["PNR lookup", "hash table get, O(1)"],
-                          ["Bookings starting 5 Mar on 20601", len(mine)],
-                          ["Revenue booked for 5 Mar (all trains)", f"₹{revenue:,}"]],
+                          [f"Bookings starting {DAY} on {TRAIN}", len(mine)],
+                          [f"Revenue booked for {DAY} (all trains)", f"₹{revenue:,}"]],
                 "summary": [
                     ["Typo in the station name", "Trie, fuzzy search with 1 edit"],
                     ["\"Available\" but no berth free end to end", "Segment tree + bit array, greedy cover"],
@@ -651,7 +709,7 @@ class StoryService:
                 "problem": "The ticket has to be found instantly by PNR, and the railway needs per-day reports "
                            "without scanning every booking.",
                 "fix": "PNR status is a hash-table get (chaining, O(1) average). The day's bookings come from a "
-                       "B+ tree range scan: descend to the first leaf for 5 Mar, then follow the leaf links. "
+                       f"B+ tree range scan: descend to the first leaf for {DAY}, then follow the leaf links. "
                        "Revenue per day is a Fenwick tree prefix-sum difference.",
                 "structures": [
                     _S("Hash table", "PNR → booking", "O(1) average"),
