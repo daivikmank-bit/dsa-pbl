@@ -1,0 +1,75 @@
+{
+  "classes": {
+    "SL": {
+      "name": "Sleeper",
+      "formula": "max(min_fare, round(km * rate)) + reservation + superfast * sf_charge + tatkal * min(tatkal_max, max(tatkal_min, round(km * rate * tatkal_pct)))",
+      "constants": {
+        "rate": 0.45,
+        "min_fare": 150,
+        "reservation": 20,
+        "sf_charge": 30,
+        "tatkal_pct": 0.1,
+        "tatkal_min": 100,
+        "tatkal_max": 200
+      }
+    },
+    "3A": {
+      "name": "AC 3 Tier",
+      "formula": "max(min_fare, round(km * rate)) + reservation + superfast * sf_charge + tatkal * min(tatkal_max, max(tatkal_min, round(km * rate * tatkal_pct))) + round(gst * (max(min_fare, round(km * rate)) + reservation + superfast * sf_charge))",
+      "constants": {
+        "rate": 1.2,
+        "min_fare": 400,
+        "reservation": 40,
+        "sf_charge": 45,
+        "tatkal_pct": 0.3,
+        "tatkal_min": 300,
+        "tatkal_max": 400,
+        "gst": 0.05
+      }
+    },
+    "2A": {
+      "name": "AC 2 Tier",
+      "formula": "max(min_fare, round(km * rate)) + reservation + superfast * sf_charge + tatkal * min(tatkal_max, max(tatkal_min, round(km * rate * tatkal_pct))) + round(gst * (max(min_fare, round(km * rate)) + reservation + superfast * sf_charge))",
+      "constants": {
+        "rate": 1.7,
+        "min_fare": 600,
+        "reservation": 50,
+        "sf_charge": 45,
+        "tatkal_pct": 0.3,
+        "tatkal_min": 400,
+        "tatkal_max": 500,
+        "gst": 0.05
+      }
+    },
+    "1A": {
+      "name": "AC First Class",
+      "formula": "max(min_fare, round(km * rate)) + reservation + superfast * sf_charge + round(gst * (max(min_fare, round(km * rate)) + reservation + superfast * sf_charge))",
+      "constants": {
+        "rate": 2.85,
+        "min_fare": 1000,
+        "reservation": 60,
+        "sf_charge": 75,
+        "gst": 0.05
+      }
+    },
+    "CC": {
+      "name": "AC Chair Car",
+      "formula": "max(min_fare, round(km * rate)) + reservation + superfast * sf_charge + tatkal * min(tatkal_max, max(tatkal_min, round(km * rate * tatkal_pct))) + round(gst * (max(min_fare, round(km * rate)) + reservation + superfast * sf_charge))",
+      "constants": {
+        "rate": 1.05,
+        "min_fare": 250,
+        "reservation": 40,
+        "sf_charge": 45,
+        "tatkal_pct": 0.3,
+        "tatkal_min": 125,
+        "tatkal_max": 225,
+        "gst": 0.05
+      }
+    }
+  },
+  "inputs": [
+    "km",
+    "tatkal (0 or 1)",
+    "superfast (0 or 1)"
+  ]
+}

@@ -36,7 +36,8 @@ def test_every_core_class_has_snapshot():
         for name, cls in inspect.getmembers(mod, inspect.isclass):
             if cls.__module__ != mod.__name__ or name.startswith("_"):
                 continue
-            if issubclass(cls, Exception) or name in ("Node", "SlidingWindowLimiter"):
+            # plain node/edge records and helpers are drawn by their owning structure
+            if issubclass(cls, Exception) or name.endswith(("Node", "Edge")) or name in ("SlidingWindowLimiter",):
                 continue
             if not hasattr(cls, "snapshot"):
                 missing.append(f"{path.stem}.{name}")
