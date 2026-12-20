@@ -1,0 +1,1898 @@
+{
+  "trains": [
+    {
+      "number": "20601",
+      "name": "Garden City Express",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "20:00",
+          "arr_min": null,
+          "dep_min": 1200,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "21:55",
+          "dep": "22:05",
+          "arr_min": 1315,
+          "dep_min": 1325,
+          "day": 0,
+          "km": 195
+        },
+        {
+          "code": "VGLJ",
+          "arr": "00:15",
+          "dep": "00:25",
+          "arr_min": 1455,
+          "dep_min": 1465,
+          "day": 1,
+          "km": 410
+        },
+        {
+          "code": "BPL",
+          "arr": "03:40",
+          "dep": "03:50",
+          "arr_min": 1660,
+          "dep_min": 1670,
+          "day": 1,
+          "km": 700
+        },
+        {
+          "code": "ET",
+          "arr": "05:00",
+          "dep": "05:10",
+          "arr_min": 1740,
+          "dep_min": 1750,
+          "day": 1,
+          "km": 792
+        },
+        {
+          "code": "BSL",
+          "arr": "09:35",
+          "dep": "09:45",
+          "arr_min": 2015,
+          "dep_min": 2025,
+          "day": 1,
+          "km": 1100
+        },
+        {
+          "code": "PUNE",
+          "arr": "16:45",
+          "dep": "16:55",
+          "arr_min": 2445,
+          "dep_min": 2455,
+          "day": 1,
+          "km": 1550
+        },
+        {
+          "code": "SUR",
+          "arr": "21:05",
+          "dep": "21:15",
+          "arr_min": 2705,
+          "dep_min": 2715,
+          "day": 1,
+          "km": 1813
+        },
+        {
+          "code": "GTL",
+          "arr": "03:10",
+          "dep": "03:20",
+          "arr_min": 3070,
+          "dep_min": 3080,
+          "day": 2,
+          "km": 2188
+        },
+        {
+          "code": "SBC",
+          "arr": "08:05",
+          "dep": null,
+          "arr_min": 3365,
+          "dep_min": null,
+          "day": 2,
+          "km": 2478
+        }
+      ]
+    },
+    {
+      "number": "20602",
+      "name": "Western Rajdhani",
+      "type": "Rajdhani",
+      "classes": {
+        "3A": 4,
+        "2A": 2,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "BCT",
+          "arr": null,
+          "dep": "17:00",
+          "arr_min": null,
+          "dep_min": 1020,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "ST",
+          "arr": "19:40",
+          "dep": "19:50",
+          "arr_min": 1180,
+          "dep_min": 1190,
+          "day": 0,
+          "km": 263
+        },
+        {
+          "code": "BRC",
+          "arr": "21:05",
+          "dep": "21:15",
+          "arr_min": 1265,
+          "dep_min": 1275,
+          "day": 0,
+          "km": 393
+        },
+        {
+          "code": "RTM",
+          "arr": "00:05",
+          "dep": "00:15",
+          "arr_min": 1445,
+          "dep_min": 1455,
+          "day": 1,
+          "km": 653
+        },
+        {
+          "code": "KOTA",
+          "arr": "02:55",
+          "dep": "03:05",
+          "arr_min": 1615,
+          "dep_min": 1625,
+          "day": 1,
+          "km": 918
+        },
+        {
+          "code": "NDLS",
+          "arr": "07:20",
+          "dep": null,
+          "arr_min": 1880,
+          "dep_min": null,
+          "day": 1,
+          "km": 1383
+        }
+      ]
+    },
+    {
+      "number": "20603",
+      "name": "Grand Trunk Mail",
+      "type": "Mail",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "18:40",
+          "arr_min": null,
+          "dep_min": 1120,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "20:55",
+          "dep": "21:10",
+          "arr_min": 1255,
+          "dep_min": 1270,
+          "day": 0,
+          "km": 195
+        },
+        {
+          "code": "VGLJ",
+          "arr": "23:55",
+          "dep": "00:10",
+          "arr_min": 1435,
+          "dep_min": 1450,
+          "day": 0,
+          "km": 410
+        },
+        {
+          "code": "BPL",
+          "arr": "03:55",
+          "dep": "04:10",
+          "arr_min": 1675,
+          "dep_min": 1690,
+          "day": 1,
+          "km": 700
+        },
+        {
+          "code": "ET",
+          "arr": "05:35",
+          "dep": "05:50",
+          "arr_min": 1775,
+          "dep_min": 1790,
+          "day": 1,
+          "km": 792
+        },
+        {
+          "code": "NGP",
+          "arr": "10:55",
+          "dep": "11:10",
+          "arr_min": 2095,
+          "dep_min": 2110,
+          "day": 1,
+          "km": 1089
+        },
+        {
+          "code": "SC",
+          "arr": "20:50",
+          "dep": "21:05",
+          "arr_min": 2690,
+          "dep_min": 2705,
+          "day": 1,
+          "km": 1669
+        },
+        {
+          "code": "BZA",
+          "arr": "03:35",
+          "dep": "03:50",
+          "arr_min": 3095,
+          "dep_min": 3110,
+          "day": 2,
+          "km": 2019
+        },
+        {
+          "code": "MAS",
+          "arr": "11:05",
+          "dep": null,
+          "arr_min": 3545,
+          "dep_min": null,
+          "day": 2,
+          "km": 2449
+        }
+      ]
+    },
+    {
+      "number": "20604",
+      "name": "Eastern Rajdhani",
+      "type": "Rajdhani",
+      "classes": {
+        "3A": 4,
+        "2A": 2,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "16:55",
+          "arr_min": null,
+          "dep_min": 1015,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "CNB",
+          "arr": "21:15",
+          "dep": "21:25",
+          "arr_min": 1275,
+          "dep_min": 1285,
+          "day": 0,
+          "km": 440
+        },
+        {
+          "code": "PRYJ",
+          "arr": "23:25",
+          "dep": "23:35",
+          "arr_min": 1405,
+          "dep_min": 1415,
+          "day": 0,
+          "km": 635
+        },
+        {
+          "code": "DDU",
+          "arr": "01:25",
+          "dep": "01:35",
+          "arr_min": 1525,
+          "dep_min": 1535,
+          "day": 1,
+          "km": 785
+        },
+        {
+          "code": "PNBE",
+          "arr": "04:10",
+          "dep": "04:20",
+          "arr_min": 1690,
+          "dep_min": 1700,
+          "day": 1,
+          "km": 995
+        },
+        {
+          "code": "HWH",
+          "arr": "11:10",
+          "dep": null,
+          "arr_min": 2110,
+          "dep_min": null,
+          "day": 1,
+          "km": 1530
+        }
+      ]
+    },
+    {
+      "number": "20605",
+      "name": "Awadh Link Mail",
+      "type": "Mail",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "21:10",
+          "arr_min": null,
+          "dep_min": 1270,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "LKO",
+          "arr": "05:10",
+          "dep": "05:25",
+          "arr_min": 1750,
+          "dep_min": 1765,
+          "day": 1,
+          "km": 512
+        },
+        {
+          "code": "DDU",
+          "arr": "11:55",
+          "dep": "12:10",
+          "arr_min": 2155,
+          "dep_min": 2170,
+          "day": 1,
+          "km": 832
+        },
+        {
+          "code": "HWH",
+          "arr": "22:30",
+          "dep": null,
+          "arr_min": 2790,
+          "dep_min": null,
+          "day": 1,
+          "km": 1502
+        }
+      ]
+    },
+    {
+      "number": "20606",
+      "name": "Coastal Superfast",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "HWH",
+          "arr": null,
+          "dep": "14:50",
+          "arr_min": null,
+          "dep_min": 890,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "KGP",
+          "arr": "16:30",
+          "dep": "16:40",
+          "arr_min": 990,
+          "dep_min": 1000,
+          "day": 0,
+          "km": 115
+        },
+        {
+          "code": "BBS",
+          "arr": "21:20",
+          "dep": "21:30",
+          "arr_min": 1280,
+          "dep_min": 1290,
+          "day": 0,
+          "km": 440
+        },
+        {
+          "code": "VSKP",
+          "arr": "04:20",
+          "dep": "04:30",
+          "arr_min": 1700,
+          "dep_min": 1710,
+          "day": 1,
+          "km": 885
+        },
+        {
+          "code": "BZA",
+          "arr": "10:10",
+          "dep": "10:20",
+          "arr_min": 2050,
+          "dep_min": 2060,
+          "day": 1,
+          "km": 1235
+        },
+        {
+          "code": "MAS",
+          "arr": "16:15",
+          "dep": null,
+          "arr_min": 2415,
+          "dep_min": null,
+          "day": 1,
+          "km": 1665
+        }
+      ]
+    },
+    {
+      "number": "20607",
+      "name": "Gitanjali Link Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "HWH",
+          "arr": null,
+          "dep": "13:50",
+          "arr_min": null,
+          "dep_min": 830,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "KGP",
+          "arr": "15:40",
+          "dep": "15:50",
+          "arr_min": 940,
+          "dep_min": 950,
+          "day": 0,
+          "km": 115
+        },
+        {
+          "code": "NGP",
+          "arr": "09:30",
+          "dep": "09:40",
+          "arr_min": 2010,
+          "dep_min": 2020,
+          "day": 1,
+          "km": 1115
+        },
+        {
+          "code": "BSL",
+          "arr": "15:50",
+          "dep": "16:00",
+          "arr_min": 2390,
+          "dep_min": 2400,
+          "day": 1,
+          "km": 1505
+        },
+        {
+          "code": "CSMT",
+          "arr": "23:50",
+          "dep": null,
+          "arr_min": 2870,
+          "dep_min": null,
+          "day": 1,
+          "km": 1948
+        }
+      ]
+    },
+    {
+      "number": "20608",
+      "name": "Udyan Link Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "CSMT",
+          "arr": null,
+          "dep": "08:05",
+          "arr_min": null,
+          "dep_min": 485,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "PUNE",
+          "arr": "11:40",
+          "dep": "11:50",
+          "arr_min": 700,
+          "dep_min": 710,
+          "day": 0,
+          "km": 192
+        },
+        {
+          "code": "SUR",
+          "arr": "16:25",
+          "dep": "16:35",
+          "arr_min": 985,
+          "dep_min": 995,
+          "day": 0,
+          "km": 455
+        },
+        {
+          "code": "GTL",
+          "arr": "23:05",
+          "dep": "23:15",
+          "arr_min": 1385,
+          "dep_min": 1395,
+          "day": 0,
+          "km": 830
+        },
+        {
+          "code": "SBC",
+          "arr": "04:25",
+          "dep": null,
+          "arr_min": 1705,
+          "dep_min": null,
+          "day": 1,
+          "km": 1120
+        }
+      ]
+    },
+    {
+      "number": "20609",
+      "name": "Deccan Hills Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Wed",
+        "Fri",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "CSMT",
+          "arr": null,
+          "dep": "21:15",
+          "arr_min": null,
+          "dep_min": 1275,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "PUNE",
+          "arr": "00:40",
+          "dep": "00:50",
+          "arr_min": 1480,
+          "dep_min": 1490,
+          "day": 1,
+          "km": 192
+        },
+        {
+          "code": "UBL",
+          "arr": "11:35",
+          "dep": "11:45",
+          "arr_min": 2135,
+          "dep_min": 2145,
+          "day": 1,
+          "km": 752
+        },
+        {
+          "code": "YPR",
+          "arr": "20:10",
+          "dep": "20:20",
+          "arr_min": 2650,
+          "dep_min": 2660,
+          "day": 1,
+          "km": 1222
+        },
+        {
+          "code": "SBC",
+          "arr": "20:30",
+          "dep": "20:40",
+          "arr_min": 2670,
+          "dep_min": 2680,
+          "day": 1,
+          "km": 1227
+        },
+        {
+          "code": "MYS",
+          "arr": "23:10",
+          "dep": null,
+          "arr_min": 2830,
+          "dep_min": null,
+          "day": 1,
+          "km": 1366
+        }
+      ]
+    },
+    {
+      "number": "20610",
+      "name": "Garden Shatabdi",
+      "type": "Shatabdi",
+      "classes": {
+        "CC": 4
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "MAS",
+          "arr": null,
+          "dep": "06:00",
+          "arr_min": null,
+          "dep_min": 360,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "KPD",
+          "arr": "07:40",
+          "dep": "07:45",
+          "arr_min": 460,
+          "dep_min": 465,
+          "day": 0,
+          "km": 130
+        },
+        {
+          "code": "SBC",
+          "arr": "10:50",
+          "dep": "10:55",
+          "arr_min": 650,
+          "dep_min": 655,
+          "day": 0,
+          "km": 360
+        },
+        {
+          "code": "MYS",
+          "arr": "12:55",
+          "dep": null,
+          "arr_min": 775,
+          "dep_min": null,
+          "day": 0,
+          "km": 499
+        }
+      ]
+    },
+    {
+      "number": "20611",
+      "name": "Malabar Link Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "MAS",
+          "arr": null,
+          "dep": "21:30",
+          "arr_min": null,
+          "dep_min": 1290,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "KPD",
+          "arr": "23:25",
+          "dep": "23:35",
+          "arr_min": 1405,
+          "dep_min": 1415,
+          "day": 0,
+          "km": 130
+        },
+        {
+          "code": "CBE",
+          "arr": "05:40",
+          "dep": "05:50",
+          "arr_min": 1780,
+          "dep_min": 1790,
+          "day": 1,
+          "km": 500
+        },
+        {
+          "code": "ERS",
+          "arr": "09:40",
+          "dep": null,
+          "arr_min": 2020,
+          "dep_min": null,
+          "day": 1,
+          "km": 695
+        }
+      ]
+    },
+    {
+      "number": "20612",
+      "name": "Nilgiri Superfast",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Tue",
+        "Thu",
+        "Sat"
+      ],
+      "stops": [
+        {
+          "code": "SC",
+          "arr": null,
+          "dep": "12:30",
+          "arr_min": null,
+          "dep_min": 750,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "GTL",
+          "arr": "18:35",
+          "dep": "18:45",
+          "arr_min": 1115,
+          "dep_min": 1125,
+          "day": 0,
+          "km": 360
+        },
+        {
+          "code": "SBC",
+          "arr": "23:40",
+          "dep": "23:50",
+          "arr_min": 1420,
+          "dep_min": 1430,
+          "day": 0,
+          "km": 650
+        },
+        {
+          "code": "KPD",
+          "arr": "03:10",
+          "dep": "03:20",
+          "arr_min": 1630,
+          "dep_min": 1640,
+          "day": 1,
+          "km": 880
+        },
+        {
+          "code": "CBE",
+          "arr": "09:10",
+          "dep": "09:20",
+          "arr_min": 1990,
+          "dep_min": 2000,
+          "day": 1,
+          "km": 1250
+        },
+        {
+          "code": "ERS",
+          "arr": "12:25",
+          "dep": null,
+          "arr_min": 2185,
+          "dep_min": null,
+          "day": 1,
+          "km": 1445
+        }
+      ]
+    },
+    {
+      "number": "20613",
+      "name": "East Coast Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "SC",
+          "arr": null,
+          "dep": "16:00",
+          "arr_min": null,
+          "dep_min": 960,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "BZA",
+          "arr": "21:50",
+          "dep": "22:00",
+          "arr_min": 1310,
+          "dep_min": 1320,
+          "day": 0,
+          "km": 350
+        },
+        {
+          "code": "VSKP",
+          "arr": "04:20",
+          "dep": "04:30",
+          "arr_min": 1700,
+          "dep_min": 1710,
+          "day": 1,
+          "km": 700
+        },
+        {
+          "code": "BBS",
+          "arr": "12:10",
+          "dep": "12:20",
+          "arr_min": 2170,
+          "dep_min": 2180,
+          "day": 1,
+          "km": 1145
+        },
+        {
+          "code": "HWH",
+          "arr": "18:45",
+          "dep": null,
+          "arr_min": 2565,
+          "dep_min": null,
+          "day": 1,
+          "km": 1585
+        }
+      ]
+    },
+    {
+      "number": "20614",
+      "name": "Golden Temple Link",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "CDG",
+          "arr": null,
+          "dep": "05:30",
+          "arr_min": null,
+          "dep_min": 330,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "NDLS",
+          "arr": "09:10",
+          "dep": "09:20",
+          "arr_min": 550,
+          "dep_min": 560,
+          "day": 0,
+          "km": 245
+        },
+        {
+          "code": "JP",
+          "arr": "14:15",
+          "dep": "14:25",
+          "arr_min": 855,
+          "dep_min": 865,
+          "day": 0,
+          "km": 545
+        },
+        {
+          "code": "ADI",
+          "arr": "02:20",
+          "dep": "02:30",
+          "arr_min": 1580,
+          "dep_min": 1590,
+          "day": 1,
+          "km": 1170
+        },
+        {
+          "code": "BRC",
+          "arr": "03:55",
+          "dep": "04:05",
+          "arr_min": 1675,
+          "dep_min": 1685,
+          "day": 1,
+          "km": 1270
+        },
+        {
+          "code": "ST",
+          "arr": "05:40",
+          "dep": "05:50",
+          "arr_min": 1780,
+          "dep_min": 1790,
+          "day": 1,
+          "km": 1400
+        },
+        {
+          "code": "BCT",
+          "arr": "09:20",
+          "dep": null,
+          "arr_min": 2000,
+          "dep_min": null,
+          "day": 1,
+          "km": 1663
+        }
+      ]
+    },
+    {
+      "number": "20615",
+      "name": "Five Rivers Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Thu",
+        "Sat"
+      ],
+      "stops": [
+        {
+          "code": "ASR",
+          "arr": null,
+          "dep": "17:45",
+          "arr_min": null,
+          "dep_min": 1065,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "CDG",
+          "arr": "21:50",
+          "dep": "22:00",
+          "arr_min": 1310,
+          "dep_min": 1320,
+          "day": 0,
+          "km": 230
+        },
+        {
+          "code": "NDLS",
+          "arr": "01:25",
+          "dep": "01:35",
+          "arr_min": 1525,
+          "dep_min": 1535,
+          "day": 1,
+          "km": 475
+        },
+        {
+          "code": "LKO",
+          "arr": "10:00",
+          "dep": "10:10",
+          "arr_min": 2040,
+          "dep_min": 2050,
+          "day": 1,
+          "km": 987
+        },
+        {
+          "code": "DDU",
+          "arr": "16:20",
+          "dep": "16:30",
+          "arr_min": 2420,
+          "dep_min": 2430,
+          "day": 1,
+          "km": 1307
+        },
+        {
+          "code": "PNBE",
+          "arr": "19:40",
+          "dep": null,
+          "arr_min": 2620,
+          "dep_min": null,
+          "day": 1,
+          "km": 1517
+        }
+      ]
+    },
+    {
+      "number": "20616",
+      "name": "Pink City Superfast",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "JP",
+          "arr": null,
+          "dep": "14:20",
+          "arr_min": null,
+          "dep_min": 860,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "KOTA",
+          "arr": "18:25",
+          "dep": "18:35",
+          "arr_min": 1105,
+          "dep_min": 1115,
+          "day": 0,
+          "km": 240
+        },
+        {
+          "code": "BPL",
+          "arr": "00:00",
+          "dep": "00:10",
+          "arr_min": 1440,
+          "dep_min": 1450,
+          "day": 1,
+          "km": 600
+        },
+        {
+          "code": "ET",
+          "arr": "01:25",
+          "dep": "01:35",
+          "arr_min": 1525,
+          "dep_min": 1535,
+          "day": 1,
+          "km": 692
+        },
+        {
+          "code": "JBP",
+          "arr": "05:20",
+          "dep": "05:30",
+          "arr_min": 1760,
+          "dep_min": 1770,
+          "day": 1,
+          "km": 937
+        },
+        {
+          "code": "PRYJ",
+          "arr": "10:55",
+          "dep": "11:05",
+          "arr_min": 2095,
+          "dep_min": 2105,
+          "day": 1,
+          "km": 1302
+        },
+        {
+          "code": "PNBE",
+          "arr": "16:25",
+          "dep": null,
+          "arr_min": 2425,
+          "dep_min": null,
+          "day": 1,
+          "km": 1662
+        }
+      ]
+    },
+    {
+      "number": "20617",
+      "name": "Sabarmati Link Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Tue",
+        "Fri"
+      ],
+      "stops": [
+        {
+          "code": "ADI",
+          "arr": null,
+          "dep": "09:40",
+          "arr_min": null,
+          "dep_min": 580,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "RTM",
+          "arr": "15:35",
+          "dep": "15:45",
+          "arr_min": 935,
+          "dep_min": 945,
+          "day": 0,
+          "km": 320
+        },
+        {
+          "code": "BPL",
+          "arr": "20:40",
+          "dep": "20:50",
+          "arr_min": 1240,
+          "dep_min": 1250,
+          "day": 0,
+          "km": 620
+        },
+        {
+          "code": "ET",
+          "arr": "22:10",
+          "dep": "22:20",
+          "arr_min": 1330,
+          "dep_min": 1340,
+          "day": 0,
+          "km": 712
+        },
+        {
+          "code": "NGP",
+          "arr": "03:10",
+          "dep": "03:20",
+          "arr_min": 1630,
+          "dep_min": 1640,
+          "day": 1,
+          "km": 1009
+        },
+        {
+          "code": "KGP",
+          "arr": "20:00",
+          "dep": "20:10",
+          "arr_min": 2640,
+          "dep_min": 2650,
+          "day": 1,
+          "km": 2009
+        },
+        {
+          "code": "HWH",
+          "arr": "21:55",
+          "dep": null,
+          "arr_min": 2755,
+          "dep_min": null,
+          "day": 1,
+          "km": 2124
+        }
+      ]
+    },
+    {
+      "number": "20618",
+      "name": "Narmada Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "NDLS",
+          "arr": null,
+          "dep": "22:30",
+          "arr_min": null,
+          "dep_min": 1350,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "AGC",
+          "arr": "00:45",
+          "dep": "00:55",
+          "arr_min": 1485,
+          "dep_min": 1495,
+          "day": 1,
+          "km": 195
+        },
+        {
+          "code": "VGLJ",
+          "arr": "03:30",
+          "dep": "03:40",
+          "arr_min": 1650,
+          "dep_min": 1660,
+          "day": 1,
+          "km": 410
+        },
+        {
+          "code": "BPL",
+          "arr": "07:10",
+          "dep": "07:20",
+          "arr_min": 1870,
+          "dep_min": 1880,
+          "day": 1,
+          "km": 700
+        },
+        {
+          "code": "ET",
+          "arr": "08:35",
+          "dep": "08:45",
+          "arr_min": 1955,
+          "dep_min": 1965,
+          "day": 1,
+          "km": 792
+        },
+        {
+          "code": "JBP",
+          "arr": "12:40",
+          "dep": null,
+          "arr_min": 2200,
+          "dep_min": null,
+          "day": 1,
+          "km": 1037
+        }
+      ]
+    },
+    {
+      "number": "20619",
+      "name": "Tapti Superfast",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "BCT",
+          "arr": null,
+          "dep": "19:05",
+          "arr_min": null,
+          "dep_min": 1145,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "ST",
+          "arr": "22:20",
+          "dep": "22:30",
+          "arr_min": 1340,
+          "dep_min": 1350,
+          "day": 0,
+          "km": 263
+        },
+        {
+          "code": "BSL",
+          "arr": "04:10",
+          "dep": "04:20",
+          "arr_min": 1690,
+          "dep_min": 1700,
+          "day": 1,
+          "km": 593
+        },
+        {
+          "code": "NGP",
+          "arr": "09:45",
+          "dep": "09:55",
+          "arr_min": 2025,
+          "dep_min": 2035,
+          "day": 1,
+          "km": 983
+        },
+        {
+          "code": "SC",
+          "arr": "18:15",
+          "dep": null,
+          "arr_min": 2535,
+          "dep_min": null,
+          "day": 1,
+          "km": 1563
+        }
+      ]
+    },
+    {
+      "number": "20620",
+      "name": "Godavari Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "CSMT",
+          "arr": null,
+          "dep": "12:10",
+          "arr_min": null,
+          "dep_min": 730,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "SC",
+          "arr": "02:10",
+          "dep": "02:20",
+          "arr_min": 1570,
+          "dep_min": 1580,
+          "day": 1,
+          "km": 770
+        },
+        {
+          "code": "BZA",
+          "arr": "08:40",
+          "dep": "08:50",
+          "arr_min": 1960,
+          "dep_min": 1970,
+          "day": 1,
+          "km": 1120
+        },
+        {
+          "code": "VSKP",
+          "arr": "14:45",
+          "dep": "14:55",
+          "arr_min": 2325,
+          "dep_min": 2335,
+          "day": 1,
+          "km": 1470
+        },
+        {
+          "code": "BBS",
+          "arr": "22:55",
+          "dep": null,
+          "arr_min": 2815,
+          "dep_min": null,
+          "day": 1,
+          "km": 1915
+        }
+      ]
+    },
+    {
+      "number": "20621",
+      "name": "Kerala Link Superfast",
+      "type": "Superfast",
+      "classes": {
+        "SL": 6,
+        "3A": 3,
+        "2A": 1,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "ERS",
+          "arr": null,
+          "dep": "11:25",
+          "arr_min": null,
+          "dep_min": 685,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "MAS",
+          "arr": "23:25",
+          "dep": "23:35",
+          "arr_min": 1405,
+          "dep_min": 1415,
+          "day": 0,
+          "km": 690
+        },
+        {
+          "code": "BZA",
+          "arr": "05:15",
+          "dep": "05:25",
+          "arr_min": 1755,
+          "dep_min": 1765,
+          "day": 1,
+          "km": 1120
+        },
+        {
+          "code": "NGP",
+          "arr": "15:35",
+          "dep": "15:45",
+          "arr_min": 2375,
+          "dep_min": 2385,
+          "day": 1,
+          "km": 1770
+        },
+        {
+          "code": "ET",
+          "arr": "20:00",
+          "dep": "20:10",
+          "arr_min": 2640,
+          "dep_min": 2650,
+          "day": 1,
+          "km": 2067
+        },
+        {
+          "code": "BPL",
+          "arr": "21:25",
+          "dep": "21:35",
+          "arr_min": 2725,
+          "dep_min": 2735,
+          "day": 1,
+          "km": 2159
+        },
+        {
+          "code": "VGLJ",
+          "arr": "00:50",
+          "dep": "01:00",
+          "arr_min": 2930,
+          "dep_min": 2940,
+          "day": 2,
+          "km": 2449
+        },
+        {
+          "code": "AGC",
+          "arr": "03:20",
+          "dep": "03:30",
+          "arr_min": 3080,
+          "dep_min": 3090,
+          "day": 2,
+          "km": 2664
+        },
+        {
+          "code": "NDLS",
+          "arr": "05:15",
+          "dep": null,
+          "arr_min": 3195,
+          "dep_min": null,
+          "day": 2,
+          "km": 2859
+        }
+      ]
+    },
+    {
+      "number": "20622",
+      "name": "Southern Rajdhani",
+      "type": "Rajdhani",
+      "classes": {
+        "3A": 4,
+        "2A": 2,
+        "1A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "SBC",
+          "arr": null,
+          "dep": "20:00",
+          "arr_min": null,
+          "dep_min": 1200,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "GTL",
+          "arr": "00:15",
+          "dep": "00:25",
+          "arr_min": 1455,
+          "dep_min": 1465,
+          "day": 1,
+          "km": 290
+        },
+        {
+          "code": "SC",
+          "arr": "05:40",
+          "dep": "05:50",
+          "arr_min": 1780,
+          "dep_min": 1790,
+          "day": 1,
+          "km": 650
+        },
+        {
+          "code": "NGP",
+          "arr": "14:10",
+          "dep": "14:20",
+          "arr_min": 2290,
+          "dep_min": 2300,
+          "day": 1,
+          "km": 1230
+        },
+        {
+          "code": "ET",
+          "arr": "18:15",
+          "dep": "18:25",
+          "arr_min": 2535,
+          "dep_min": 2545,
+          "day": 1,
+          "km": 1527
+        },
+        {
+          "code": "BPL",
+          "arr": "19:25",
+          "dep": "19:35",
+          "arr_min": 2605,
+          "dep_min": 2615,
+          "day": 1,
+          "km": 1619
+        },
+        {
+          "code": "VGLJ",
+          "arr": "22:30",
+          "dep": "22:40",
+          "arr_min": 2790,
+          "dep_min": 2800,
+          "day": 1,
+          "km": 1909
+        },
+        {
+          "code": "AGC",
+          "arr": "00:40",
+          "dep": "00:50",
+          "arr_min": 2920,
+          "dep_min": 2930,
+          "day": 2,
+          "km": 2124
+        },
+        {
+          "code": "NDLS",
+          "arr": "02:35",
+          "dep": null,
+          "arr_min": 3035,
+          "dep_min": null,
+          "day": 2,
+          "km": 2319
+        }
+      ]
+    },
+    {
+      "number": "20623",
+      "name": "Sahyadri Ganga Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Wed",
+        "Sat"
+      ],
+      "stops": [
+        {
+          "code": "PUNE",
+          "arr": null,
+          "dep": "15:15",
+          "arr_min": null,
+          "dep_min": 915,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "BSL",
+          "arr": "23:15",
+          "dep": "23:25",
+          "arr_min": 1395,
+          "dep_min": 1405,
+          "day": 0,
+          "km": 450
+        },
+        {
+          "code": "ET",
+          "arr": "04:05",
+          "dep": "04:15",
+          "arr_min": 1685,
+          "dep_min": 1695,
+          "day": 1,
+          "km": 758
+        },
+        {
+          "code": "JBP",
+          "arr": "08:30",
+          "dep": "08:40",
+          "arr_min": 1950,
+          "dep_min": 1960,
+          "day": 1,
+          "km": 1003
+        },
+        {
+          "code": "PRYJ",
+          "arr": "14:55",
+          "dep": "15:05",
+          "arr_min": 2335,
+          "dep_min": 2345,
+          "day": 1,
+          "km": 1368
+        },
+        {
+          "code": "DDU",
+          "arr": "17:10",
+          "dep": "17:20",
+          "arr_min": 2470,
+          "dep_min": 2480,
+          "day": 1,
+          "km": 1518
+        },
+        {
+          "code": "PNBE",
+          "arr": "20:45",
+          "dep": null,
+          "arr_min": 2685,
+          "dep_min": null,
+          "day": 1,
+          "km": 1728
+        }
+      ]
+    },
+    {
+      "number": "20624",
+      "name": "Mysuru Mumbai Express",
+      "type": "Express",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "MYS",
+          "arr": null,
+          "dep": "15:00",
+          "arr_min": null,
+          "dep_min": 900,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "UBL",
+          "arr": "00:05",
+          "dep": "00:15",
+          "arr_min": 1445,
+          "dep_min": 1455,
+          "day": 1,
+          "km": 400
+        },
+        {
+          "code": "PUNE",
+          "arr": "12:00",
+          "dep": "12:10",
+          "arr_min": 2160,
+          "dep_min": 2170,
+          "day": 1,
+          "km": 960
+        },
+        {
+          "code": "CSMT",
+          "arr": "15:45",
+          "dep": null,
+          "arr_min": 2385,
+          "dep_min": null,
+          "day": 1,
+          "km": 1152
+        }
+      ]
+    },
+    {
+      "number": "20625",
+      "name": "Desert Ganga Mail",
+      "type": "Mail",
+      "classes": {
+        "SL": 6,
+        "3A": 2,
+        "2A": 1
+      },
+      "runs_on": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri",
+        "Sat",
+        "Sun"
+      ],
+      "stops": [
+        {
+          "code": "JP",
+          "arr": null,
+          "dep": "06:15",
+          "arr_min": null,
+          "dep_min": 375,
+          "day": 0,
+          "km": 0
+        },
+        {
+          "code": "NDLS",
+          "arr": "10:50",
+          "dep": "11:05",
+          "arr_min": 650,
+          "dep_min": 665,
+          "day": 0,
+          "km": 300
+        },
+        {
+          "code": "CNB",
+          "arr": "16:50",
+          "dep": "17:05",
+          "arr_min": 1010,
+          "dep_min": 1025,
+          "day": 0,
+          "km": 740
+        },
+        {
+          "code": "PRYJ",
+          "arr": "19:40",
+          "dep": "19:55",
+          "arr_min": 1180,
+          "dep_min": 1195,
+          "day": 0,
+          "km": 935
+        },
+        {
+          "code": "DDU",
+          "arr": "22:20",
+          "dep": "22:35",
+          "arr_min": 1340,
+          "dep_min": 1355,
+          "day": 0,
+          "km": 1085
+        },
+        {
+          "code": "HWH",
+          "arr": "09:15",
+          "dep": null,
+          "arr_min": 1995,
+          "dep_min": null,
+          "day": 1,
+          "km": 1755
+        }
+      ]
+    }
+  ]
+}
