@@ -124,3 +124,40 @@ def test_reset_restores_empty_state():
     d = body(client.post("/demo/reset"))
     assert d["result"]["seconds"] < 2
     body(client.get(f"/pnr/{pnr}"), 404)
+
+
+def test_tatkal_endpoints():
+    d = body(client.post("/tatkal/simulate", json={"users": 1000, "bots": 50, "seats": 100, "mode": "fair"}))
+    run = d["result"]["run_id"]
+    assert d["result"]["sold"] == 100
+    f = body(client.get(f"/tatkal/{run}/frames", params={"from": 0, "to": 3}))
+    assert len(f["result"]["frames"]) == 3
+    body(client.get("/tatkal/T9999/frames"), 404)
+    body(client.post("/tatkal/simulate", json={"mode": "lottery"}), 422)
+
+
+def test_admin_endpoints():
+    d = body(client.get("/admin/zones", params={"focus": "pune"}))
+    assert d["result"]["path"][-1] == "PUNE"
+    d = body(client.get("/admin/platforms/NDLS"))
+    assert d["result"]["platforms"]
+    d = body(client.post("/admin/platforms/NDLS/assign",
+                         json={"platform": 16, "train": "12345", "start": "03:00", "end": "03:30"}))
+    assert d["result"]["ok"]
+    d = body(client.post("/admin/block-track", json={"a": "asr", "b": "cdg"}))
+    assert d["result"]["cut_off"] == ["ASR"]
+    body(client.post("/admin/block-track", json={"a": "ASR", "b": "SBC"}), 400)
+    d = body(client.post("/admin/trains", json={"number": "20698", "name": "API Link", "type": "Mail",
+                                                "route": ["NDLS", "AGC"], "departs": "09:00"}))
+    assert [i["structure"] for i in d["inspector"]] == ["avl_tree", "bst"]
+    body(client.post("/admin/trains", json={"number": "1", "name": "x", "route": ["A", "B"], "departs": "09:00"}), 422)
+    assert body(client.get("/admin/history"))["result"] == [
+        "platform 16 at NDLS for 12345", "block ASR-CDG", "add train 20698"]
+    assert body(client.post("/admin/undo"))["result"]["undone"] == "add train 20698"
+    d = body(client.get("/admin/revenue", params={"from": "2027-01-10", "to": "2027-01-20"}))
+    assert len(d["result"]["days"]) == 11
+    body(client.get("/admin/bookings", params={"from": "2027-01-10", "to": "2027-01-20"}))
+    d = body(client.get("/admin/trees/compare", params={"n": 200}))
+    assert d["result"]["bst"]["height"] == 199
+    body(client.get("/admin/trains"))
+    body(client.get("/admin/network"))

@@ -1,4 +1,4 @@
-import { apiGet } from './client'
+import { apiGet, apiPost } from './client'
 
 export interface Station {
   code: string
@@ -119,4 +119,117 @@ export const COACH_PREFIX: Record<string, string> = { SL: 'S', '3A': 'B', '2A': 
 
 export function duration(min: number) {
   return `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`
+}
+
+// ---------------------------------------------------------------- booking, PNR
+export interface PassengerIn {
+  name: string
+  age: number
+  gender: 'M' | 'F' | 'O'
+  pref: string | null
+}
+
+export interface Berth {
+  coach: string
+  coach_index: number
+  berth: number
+  type: string
+}
+
+export interface PassengerOut extends PassengerIn {
+  id: string
+  status: 'CNF' | 'RAC' | 'WL' | 'CAN'
+  berth: Berth | null
+  booked_as: string
+  current: string
+}
+
+export interface FareLine {
+  name: string
+  formula: string
+  amount: number
+}
+
+export interface Fare {
+  class: string
+  km: number
+  tatkal: boolean
+  per_passenger: number
+  lines: FareLine[]
+  passengers?: number
+  total?: number
+}
+
+export interface Booking {
+  pnr: string
+  train: string
+  train_name: string
+  date: string
+  start_date: string
+  from: string
+  to: string
+  class: string
+  quota: string
+  tatkal: boolean
+  dep: string
+  arr: string
+  fare: Fare
+  total_fare: number
+  refunded: number
+  status: 'CONFIRMED' | 'PARTIAL' | 'WAITING' | 'CANCELLED'
+  passengers: PassengerOut[]
+}
+
+export interface TrainChoice {
+  train: string
+  from: string
+  to: string
+  date: string
+  class: string
+}
+
+export interface PassengersChoice {
+  passengers: PassengerIn[]
+  quota: 'GN' | 'SS' | 'LD'
+  tatkal: boolean
+  together: boolean
+}
+
+export interface SessionState {
+  id: string
+  step: 'train' | 'passengers' | 'review' | 'confirm'
+  history: string[]
+  train?: TrainChoice
+  passengers?: PassengersChoice
+  review?: { fare: Fare }
+}
+
+export interface CancelResult {
+  pnr: string
+  cancelled: number[]
+  refund: number
+  promoted: { pnr: string; passenger: number; from: string; to: string; berth: Berth | null }[]
+  booking: Booking
+}
+
+export interface WaitEntry {
+  id: string
+  pnr: string
+  name: string
+  quota: string
+  from: string
+  to: string
+}
+
+export const bookingApi = {
+  start: () => apiPost<SessionState>('/booking/start'),
+  step: (sid: string, kind: string, data: unknown) => apiPost<SessionState>(`/booking/${sid}/step`, { kind, data }),
+  back: (sid: string) => apiPost<SessionState>(`/booking/${sid}/back`),
+  fare: (sid: string) => apiGet<Fare>(`/booking/${sid}/fare`),
+  confirm: (sid: string) => apiPost<Booking>(`/booking/${sid}/confirm`),
+  pnr: (pnr: string) => apiGet<Booking>(`/pnr/${pnr}`),
+  cancel: (pnr: string, passengers?: number[]) =>
+    apiPost<CancelResult>(`/pnr/${pnr}/cancel`, passengers ? { passengers } : {}),
+  waitlist: (train: string, startDate: string, cls: string) =>
+    apiGet<{ rac_limit: number; rac: WaitEntry[]; waitlist: WaitEntry[] }>(`/waitlist/${train}/${startDate}/${cls}`),
 }
