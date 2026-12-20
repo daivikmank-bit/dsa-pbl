@@ -106,9 +106,9 @@ def test_connecting_routes_three_modes(services):
     for r in (fast, few, cheap):
         assert r["path"][0] == "ASR" and r["path"][-1] == "MYS"
         for a, b in zip(r["legs"], r["legs"][1:]):
-            assert a["to"] == b["from"]
+            assert a["to"] == b["from"] and a["train"] != b["train"]
     assert few["changes"] <= fast["changes"] and few["changes"] <= cheap["changes"]
-    assert cheap["km"] <= fast["km"] + 1e-9 or cheap["est_fare_sl"] <= fast["est_fare_sl"]
+    assert cheap["est_fare_sl"] <= fast["est_fare_sl"] and cheap["est_fare_sl"] <= few["est_fare_sl"]
     assert insp["structure"] == "dijkstra" and insp_b["structure"] == "bfs"
     assert insp["snapshot"]["visited"][0] == "ASR"
     with pytest.raises(ValueError):

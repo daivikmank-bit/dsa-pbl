@@ -23,6 +23,7 @@ from engine.inspector import payload
 
 CHANGE_PENALTY_MIN = 60   # minutes added per train ride when ranking by time
 ROUGH_FARE_PER_KM = 0.45  # sleeper-class estimate for ranking connecting routes
+TICKET_CHARGE = 20        # reservation charge paid once per ticket (per ride)
 
 SORT_KEYS = {
     "departure": lambda r: r["dep_min_of_day"],
@@ -153,8 +154,9 @@ class SearchService:
                          weight=lambda e: e.minutes + CHANGE_PENALTY_MIN, tracer=t)
             structure, op, cx = "dijkstra", "Dijkstra (minutes + change penalty)", "O((V + E) log V)"
         elif mode == "cheapest":
-            r = dijkstra(self.ride_graph, from_code, to_code, weight="fare", tracer=t)
-            structure, op, cx = "dijkstra", "Dijkstra (fare)", "O((V + E) log V)"
+            r = dijkstra(self.ride_graph, from_code, to_code,
+                         weight=lambda e: e.fare + TICKET_CHARGE, tracer=t)
+            structure, op, cx = "dijkstra", "Dijkstra (fare + ticket charge)", "O((V + E) log V)"
         elif mode == "fewest_changes":
             r = bfs_fewest_changes(self.ride_graph, from_code, to_code, tracer=t)
             structure, op, cx = "bfs", "BFS (one edge = one train)", "O(V + E)"
@@ -169,10 +171,15 @@ class SearchService:
             for e in r["edges"]:
                 train = self.catalog.train(e.train)
                 i, j = e.data
+                if legs and legs[-1]["train"] == e.train:  # same train: one ticket, not a change
+                    i = legs.pop()["_i"]
                 a, b = train.stops[i], train.stops[j]
                 legs.append({"train": e.train, "name": train.name, "from": a["code"], "to": b["code"],
-                             "dep": a["dep"], "arr": b["arr"], "minutes": e.minutes, "km": e.km,
+                             "dep": a["dep"], "arr": b["arr"], "minutes": b["arr_min"] - a["dep_min"],
+                             "km": b["km"] - a["km"], "_i": i,
                              "stops": [s["code"] for s in train.stops[i:j + 1]]})
+            for leg in legs:
+                del leg["_i"]
             route = {
                 "mode": mode,
                 "legs": legs,
@@ -180,7 +187,7 @@ class SearchService:
                 "ride_minutes": sum(l["minutes"] for l in legs),
                 "ride_time": _duration(sum(l["minutes"] for l in legs)),
                 "km": sum(l["km"] for l in legs),
-                "est_fare_sl": sum(e.fare for e in r["edges"]),
+                "est_fare_sl": sum(round(l["km"] * ROUGH_FARE_PER_KM) + TICKET_CHARGE for l in legs),
                 "path": r["path"],
             }
         insp = {
