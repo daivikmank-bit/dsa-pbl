@@ -2,12 +2,22 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { apiGet } from '../api/client'
 import type { InspectorPayload } from '../api/types'
 
+// A plain-language account of how the current step is solved, shown above the structure cards.
+export interface Explain {
+  chapter?: string           // e.g. "4 · Review before paying"
+  short?: string             // one sentence, shown first
+  problem: string            // what a simple system gets wrong here
+  fix: string                // how RailFix solves it
+  structures: { name: string; why: string; complexity: string }[]
+}
+
 // Everything the backend returned in `inspector`, plus a history of past operations.
 export interface InspectorEntry {
   id: number
   at: string                 // wall-clock time the response arrived
   title: string              // the first operation, for the history list
   payloads: InspectorPayload[]
+  explain?: Explain
 }
 
 export interface SpaceRow {
@@ -27,7 +37,7 @@ interface InspectorState {
   history: InspectorEntry[]
   current: InspectorEntry | null
   select: (id: number) => void
-  show: (p: InspectorPayload | InspectorPayload[] | undefined | null) => void
+  show: (p: InspectorPayload | InspectorPayload[] | undefined | null, explain?: Explain) => void
   complexityOf: (structure: string) => SpaceRow | undefined
 }
 
@@ -54,7 +64,7 @@ export function InspectorProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.setProperty('--dock', `${width}px`)
   }, [width])
 
-  const show = useCallback((p: InspectorPayload | InspectorPayload[] | undefined | null) => {
+  const show = useCallback((p: InspectorPayload | InspectorPayload[] | undefined | null, explain?: Explain) => {
     if (!p) return
     const payloads = (Array.isArray(p) ? p : [p]).filter(Boolean)
     if (!payloads.length) return
@@ -62,8 +72,9 @@ export function InspectorProvider({ children }: { children: ReactNode }) {
     const entry: InspectorEntry = {
       id: seq.current,
       at: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-      title: payloads.map((x) => x.operation ?? x.structure).slice(0, 2).join(' · '),
+      title: explain?.chapter ?? payloads.map((x) => x.operation ?? x.structure).slice(0, 2).join(' · '),
       payloads,
+      explain,
     }
     setHistory((h) => [entry, ...h].slice(0, MAX_HISTORY))
     setCurrentId(entry.id)

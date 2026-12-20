@@ -436,3 +436,57 @@ export const edgeApi = {
   list: () => apiGet<EdgeCase[]>('/edge-cases'),
   run: (id: string) => apiPost<EdgeCase>(`/edge-cases/${id}/run`, {}),
 }
+
+// ---------------------------------------------------------------- story mode
+export interface StoryChapter {
+  n: number
+  id: string
+  title: string
+  edge: string
+}
+
+export interface StoryScreen {
+  lede: string
+  facts?: [string, string | number][]
+  table?: { title: string; columns: string[]; rows: (string | number)[][] }
+  timeline?: string[]
+  compare?: { simple: string; railfix: string }
+  fare_lines?: FareLine[]
+  ticket?: Booking
+  tickets?: Booking[]
+  summary?: [string, string][]
+}
+
+export interface StoryVisual {
+  kind: 'classes' | 'typo' | 'segments' | 'stack' | 'coaches' | 'clicks' | 'berthline'
+  rows?: { cls: string; capacity: number; free: number; status: string }[]
+  typed?: string
+  matched?: string
+  result?: string
+  title?: string
+  stops?: string[]
+  berths?: { label: string; type: string; bits: string }[]
+  frames?: { label: string; items: string[]; popped?: string }[]
+  coaches?: { coach: string; bays: { berth: number; type: string; state: 'sold' | 'held' | 'family' | 'free' }[][] }[]
+  expired?: string[]
+  clicks?: { label: string; result: string; note: string }[]
+  berth?: string
+  pieces?: { name: string; a: number; b: number; state: 'cancelled' | 'sold' | 'promoted' }[]
+  queue?: { name: string; journey: string; was: string; now: string; ok: boolean }[]
+}
+
+export interface StoryStep extends StoryChapter {
+  headline: string
+  big?: { simple: [string, string]; railfix: [string, string] }
+  visual?: StoryVisual
+  total: number
+  date: string
+  train: string
+  screen: StoryScreen
+  explain: { short: string; problem: string; fix: string; structures: { name: string; why: string; complexity: string }[] }
+}
+
+export const storyApi = {
+  chapters: () => apiGet<StoryChapter[]>('/story'),
+  run: (n: number) => apiPost<StoryStep>(`/story/${n}`),
+}

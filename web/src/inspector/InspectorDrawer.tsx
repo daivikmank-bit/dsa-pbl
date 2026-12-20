@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSettings } from '../app/Settings'
 import { TONE_LABEL, type Tone } from './highlight'
-import { useInspector } from './InspectorContext'
+import { useInspector, type Explain } from './InspectorContext'
 import StructureCard from './StructureCard'
 
 const TONES: Tone[] = ['inspect', 'compare', 'success', 'reject', 'struct']
@@ -13,6 +13,37 @@ function Legend() {
         <span key={t} className={`legend tone-${t}`}><i />{TONE_LABEL[t]}</span>
       ))}
     </div>
+  )
+}
+
+/** "How it's solved": the plain-language explanation that goes with a story step. */
+function ExplainCard({ e }: { e: Explain }) {
+  return (
+    <section className="xcard" aria-label="How it's solved">
+      <header>
+        <span className="tiny upper">How it's solved</span>
+        {e.chapter && <h3>{e.chapter}</h3>}
+      </header>
+      <p className="xshort">{e.short ?? e.fix}</p>
+      <div className="xchips">
+        {e.structures.map((s) => (
+          <span key={s.name} className="xchip" title={s.why}><b>{s.name}</b><span className="mono">{s.complexity}</span></span>
+        ))}
+      </div>
+      <details className="xmore">
+        <summary>More</summary>
+        <p><span className="xlabel bad">Simple system</span>{e.problem}</p>
+        <p><span className="xlabel good">RailFix</span>{e.fix}</p>
+        <table className="xtable">
+          <thead><tr><th>Structure</th><th>Job here</th><th>Time</th></tr></thead>
+          <tbody>
+            {e.structures.map((s) => (
+              <tr key={s.name}><td><b>{s.name}</b></td><td>{s.why}</td><td className="mono">{s.complexity}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
   )
 }
 
@@ -104,6 +135,7 @@ export default function InspectorDrawer() {
             <p className="muted small">Search for a station to start.</p>
           </div>
         )}
+        {current?.explain && <ExplainCard e={current.explain} />}
         {current?.payloads.map((p, k) => (
           <StructureCard key={`${current.id}-${k}-${p.structure}`} p={p} />
         ))}
