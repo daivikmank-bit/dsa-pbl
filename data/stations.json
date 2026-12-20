@@ -1,0 +1,379 @@
+{
+  "zones": {
+    "NR": "Northern Railway",
+    "NCR": "North Central Railway",
+    "WCR": "West Central Railway",
+    "CR": "Central Railway",
+    "WR": "Western Railway",
+    "NWR": "North Western Railway",
+    "SR": "Southern Railway",
+    "SWR": "South Western Railway",
+    "SCR": "South Central Railway",
+    "ER": "Eastern Railway",
+    "ECR": "East Central Railway",
+    "ECoR": "East Coast Railway",
+    "SER": "South Eastern Railway"
+  },
+  "stations": [
+    {
+      "code": "NDLS",
+      "name": "New Delhi",
+      "zone": "NR",
+      "division": "Delhi",
+      "lat": 28.643,
+      "lon": 77.219,
+      "platforms": 16
+    },
+    {
+      "code": "LKO",
+      "name": "Lucknow Charbagh",
+      "zone": "NR",
+      "division": "Lucknow",
+      "lat": 26.832,
+      "lon": 80.923,
+      "platforms": 9
+    },
+    {
+      "code": "CDG",
+      "name": "Chandigarh",
+      "zone": "NR",
+      "division": "Ambala",
+      "lat": 30.7,
+      "lon": 76.8,
+      "platforms": 6
+    },
+    {
+      "code": "ASR",
+      "name": "Amritsar Junction",
+      "zone": "NR",
+      "division": "Firozpur",
+      "lat": 31.633,
+      "lon": 74.868,
+      "platforms": 7
+    },
+    {
+      "code": "AGC",
+      "name": "Agra Cantt",
+      "zone": "NCR",
+      "division": "Agra",
+      "lat": 27.158,
+      "lon": 77.99,
+      "platforms": 6
+    },
+    {
+      "code": "CNB",
+      "name": "Kanpur Central",
+      "zone": "NCR",
+      "division": "Prayagraj",
+      "lat": 26.454,
+      "lon": 80.351,
+      "platforms": 10
+    },
+    {
+      "code": "PRYJ",
+      "name": "Prayagraj Junction",
+      "zone": "NCR",
+      "division": "Prayagraj",
+      "lat": 25.446,
+      "lon": 81.826,
+      "platforms": 10
+    },
+    {
+      "code": "VGLJ",
+      "name": "Jhansi Junction",
+      "zone": "NCR",
+      "division": "Jhansi",
+      "lat": 25.447,
+      "lon": 78.567,
+      "platforms": 8
+    },
+    {
+      "code": "BPL",
+      "name": "Bhopal Junction",
+      "zone": "WCR",
+      "division": "Bhopal",
+      "lat": 23.266,
+      "lon": 77.413,
+      "platforms": 6
+    },
+    {
+      "code": "ET",
+      "name": "Itarsi Junction",
+      "zone": "WCR",
+      "division": "Bhopal",
+      "lat": 22.614,
+      "lon": 77.762,
+      "platforms": 7
+    },
+    {
+      "code": "JBP",
+      "name": "Jabalpur",
+      "zone": "WCR",
+      "division": "Jabalpur",
+      "lat": 23.166,
+      "lon": 79.95,
+      "platforms": 6
+    },
+    {
+      "code": "KOTA",
+      "name": "Kota Junction",
+      "zone": "WCR",
+      "division": "Kota",
+      "lat": 25.18,
+      "lon": 75.84,
+      "platforms": 7
+    },
+    {
+      "code": "CSMT",
+      "name": "Mumbai CSMT",
+      "zone": "CR",
+      "division": "Mumbai",
+      "lat": 18.94,
+      "lon": 72.835,
+      "platforms": 18
+    },
+    {
+      "code": "PUNE",
+      "name": "Pune Junction",
+      "zone": "CR",
+      "division": "Pune",
+      "lat": 18.528,
+      "lon": 73.874,
+      "platforms": 6
+    },
+    {
+      "code": "NGP",
+      "name": "Nagpur Junction",
+      "zone": "CR",
+      "division": "Nagpur",
+      "lat": 21.152,
+      "lon": 79.088,
+      "platforms": 8
+    },
+    {
+      "code": "BSL",
+      "name": "Bhusaval Junction",
+      "zone": "CR",
+      "division": "Bhusaval",
+      "lat": 21.047,
+      "lon": 75.787,
+      "platforms": 8
+    },
+    {
+      "code": "SUR",
+      "name": "Solapur",
+      "zone": "CR",
+      "division": "Solapur",
+      "lat": 17.663,
+      "lon": 75.893,
+      "platforms": 5
+    },
+    {
+      "code": "BCT",
+      "name": "Mumbai Central",
+      "zone": "WR",
+      "division": "Mumbai Central",
+      "lat": 18.969,
+      "lon": 72.819,
+      "platforms": 9
+    },
+    {
+      "code": "ADI",
+      "name": "Ahmedabad Junction",
+      "zone": "WR",
+      "division": "Ahmedabad",
+      "lat": 23.026,
+      "lon": 72.601,
+      "platforms": 12
+    },
+    {
+      "code": "BRC",
+      "name": "Vadodara Junction",
+      "zone": "WR",
+      "division": "Vadodara",
+      "lat": 22.31,
+      "lon": 73.181,
+      "platforms": 7
+    },
+    {
+      "code": "ST",
+      "name": "Surat",
+      "zone": "WR",
+      "division": "Mumbai Central",
+      "lat": 21.205,
+      "lon": 72.841,
+      "platforms": 4
+    },
+    {
+      "code": "RTM",
+      "name": "Ratlam Junction",
+      "zone": "WR",
+      "division": "Ratlam",
+      "lat": 23.333,
+      "lon": 75.041,
+      "platforms": 7
+    },
+    {
+      "code": "JP",
+      "name": "Jaipur Junction",
+      "zone": "NWR",
+      "division": "Jaipur",
+      "lat": 26.92,
+      "lon": 75.787,
+      "platforms": 8
+    },
+    {
+      "code": "MAS",
+      "name": "Chennai Central",
+      "zone": "SR",
+      "division": "Chennai",
+      "lat": 13.083,
+      "lon": 80.275,
+      "platforms": 17
+    },
+    {
+      "code": "KPD",
+      "name": "Katpadi Junction",
+      "zone": "SR",
+      "division": "Chennai",
+      "lat": 12.972,
+      "lon": 79.138,
+      "platforms": 5
+    },
+    {
+      "code": "CBE",
+      "name": "Coimbatore Junction",
+      "zone": "SR",
+      "division": "Salem",
+      "lat": 10.996,
+      "lon": 76.967,
+      "platforms": 6
+    },
+    {
+      "code": "ERS",
+      "name": "Ernakulam Junction",
+      "zone": "SR",
+      "division": "Thiruvananthapuram",
+      "lat": 9.969,
+      "lon": 76.29,
+      "platforms": 6
+    },
+    {
+      "code": "SBC",
+      "name": "KSR Bengaluru City",
+      "zone": "SWR",
+      "division": "Bengaluru",
+      "lat": 12.978,
+      "lon": 77.569,
+      "platforms": 10
+    },
+    {
+      "code": "YPR",
+      "name": "Yesvantpur Junction",
+      "zone": "SWR",
+      "division": "Bengaluru",
+      "lat": 13.023,
+      "lon": 77.551,
+      "platforms": 6
+    },
+    {
+      "code": "UBL",
+      "name": "Hubballi Junction",
+      "zone": "SWR",
+      "division": "Hubballi",
+      "lat": 15.35,
+      "lon": 75.149,
+      "platforms": 8
+    },
+    {
+      "code": "MYS",
+      "name": "Mysuru Junction",
+      "zone": "SWR",
+      "division": "Mysuru",
+      "lat": 12.316,
+      "lon": 76.646,
+      "platforms": 6
+    },
+    {
+      "code": "SC",
+      "name": "Secunderabad Junction",
+      "zone": "SCR",
+      "division": "Secunderabad",
+      "lat": 17.434,
+      "lon": 78.502,
+      "platforms": 10
+    },
+    {
+      "code": "BZA",
+      "name": "Vijayawada Junction",
+      "zone": "SCR",
+      "division": "Vijayawada",
+      "lat": 16.518,
+      "lon": 80.619,
+      "platforms": 10
+    },
+    {
+      "code": "GTL",
+      "name": "Guntakal Junction",
+      "zone": "SCR",
+      "division": "Guntakal",
+      "lat": 15.171,
+      "lon": 77.369,
+      "platforms": 7
+    },
+    {
+      "code": "HWH",
+      "name": "Howrah Junction",
+      "zone": "ER",
+      "division": "Howrah",
+      "lat": 22.584,
+      "lon": 88.342,
+      "platforms": 23
+    },
+    {
+      "code": "DDU",
+      "name": "Pt. Deen Dayal Upadhyaya Junction",
+      "zone": "ECR",
+      "division": "Pt. Deen Dayal Upadhyaya",
+      "lat": 25.276,
+      "lon": 83.12,
+      "platforms": 8
+    },
+    {
+      "code": "PNBE",
+      "name": "Patna Junction",
+      "zone": "ECR",
+      "division": "Danapur",
+      "lat": 25.603,
+      "lon": 85.137,
+      "platforms": 10
+    },
+    {
+      "code": "BBS",
+      "name": "Bhubaneswar",
+      "zone": "ECoR",
+      "division": "Khurda Road",
+      "lat": 20.267,
+      "lon": 85.843,
+      "platforms": 6
+    },
+    {
+      "code": "VSKP",
+      "name": "Visakhapatnam",
+      "zone": "ECoR",
+      "division": "Waltair",
+      "lat": 17.722,
+      "lon": 83.29,
+      "platforms": 8
+    },
+    {
+      "code": "KGP",
+      "name": "Kharagpur Junction",
+      "zone": "SER",
+      "division": "Kharagpur",
+      "lat": 22.34,
+      "lon": 87.324,
+      "platforms": 10
+    }
+  ]
+}

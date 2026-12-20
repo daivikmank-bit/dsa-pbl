@@ -1,0 +1,412 @@
+{
+  "tracks": [
+    {
+      "a": "NDLS",
+      "b": "AGC",
+      "km": 195,
+      "minutes": 123
+    },
+    {
+      "a": "AGC",
+      "b": "VGLJ",
+      "km": 215,
+      "minutes": 152
+    },
+    {
+      "a": "VGLJ",
+      "b": "BPL",
+      "km": 290,
+      "minutes": 218
+    },
+    {
+      "a": "BPL",
+      "b": "ET",
+      "km": 92,
+      "minutes": 79
+    },
+    {
+      "a": "ET",
+      "b": "NGP",
+      "km": 297,
+      "minutes": 274
+    },
+    {
+      "a": "ET",
+      "b": "BSL",
+      "km": 308,
+      "minutes": 284
+    },
+    {
+      "a": "BSL",
+      "b": "CSMT",
+      "km": 443,
+      "minutes": 443
+    },
+    {
+      "a": "NDLS",
+      "b": "KOTA",
+      "km": 465,
+      "minutes": 328
+    },
+    {
+      "a": "KOTA",
+      "b": "RTM",
+      "km": 265,
+      "minutes": 212
+    },
+    {
+      "a": "RTM",
+      "b": "BRC",
+      "km": 260,
+      "minutes": 208
+    },
+    {
+      "a": "BRC",
+      "b": "ST",
+      "km": 130,
+      "minutes": 98
+    },
+    {
+      "a": "ST",
+      "b": "BCT",
+      "km": 263,
+      "minutes": 210
+    },
+    {
+      "a": "BRC",
+      "b": "ADI",
+      "km": 100,
+      "minutes": 86
+    },
+    {
+      "a": "ADI",
+      "b": "JP",
+      "km": 625,
+      "minutes": 682
+    },
+    {
+      "a": "JP",
+      "b": "NDLS",
+      "km": 300,
+      "minutes": 277
+    },
+    {
+      "a": "JP",
+      "b": "KOTA",
+      "km": 240,
+      "minutes": 262
+    },
+    {
+      "a": "NDLS",
+      "b": "CDG",
+      "km": 245,
+      "minutes": 210
+    },
+    {
+      "a": "CDG",
+      "b": "ASR",
+      "km": 230,
+      "minutes": 251
+    },
+    {
+      "a": "NDLS",
+      "b": "LKO",
+      "km": 512,
+      "minutes": 473
+    },
+    {
+      "a": "NDLS",
+      "b": "CNB",
+      "km": 440,
+      "minutes": 330
+    },
+    {
+      "a": "CNB",
+      "b": "LKO",
+      "km": 75,
+      "minutes": 82
+    },
+    {
+      "a": "CNB",
+      "b": "PRYJ",
+      "km": 195,
+      "minutes": 156
+    },
+    {
+      "a": "PRYJ",
+      "b": "DDU",
+      "km": 150,
+      "minutes": 129
+    },
+    {
+      "a": "DDU",
+      "b": "PNBE",
+      "km": 210,
+      "minutes": 194
+    },
+    {
+      "a": "PNBE",
+      "b": "HWH",
+      "km": 535,
+      "minutes": 535
+    },
+    {
+      "a": "DDU",
+      "b": "HWH",
+      "km": 670,
+      "minutes": 574
+    },
+    {
+      "a": "HWH",
+      "b": "KGP",
+      "km": 115,
+      "minutes": 106
+    },
+    {
+      "a": "KGP",
+      "b": "BBS",
+      "km": 325,
+      "minutes": 300
+    },
+    {
+      "a": "BBS",
+      "b": "VSKP",
+      "km": 445,
+      "minutes": 445
+    },
+    {
+      "a": "VSKP",
+      "b": "BZA",
+      "km": 350,
+      "minutes": 350
+    },
+    {
+      "a": "BZA",
+      "b": "MAS",
+      "km": 430,
+      "minutes": 397
+    },
+    {
+      "a": "BZA",
+      "b": "SC",
+      "km": 350,
+      "minutes": 350
+    },
+    {
+      "a": "SC",
+      "b": "NGP",
+      "km": 580,
+      "minutes": 580
+    },
+    {
+      "a": "SC",
+      "b": "GTL",
+      "km": 360,
+      "minutes": 393
+    },
+    {
+      "a": "GTL",
+      "b": "SBC",
+      "km": 290,
+      "minutes": 316
+    },
+    {
+      "a": "SBC",
+      "b": "KPD",
+      "km": 230,
+      "minutes": 230
+    },
+    {
+      "a": "KPD",
+      "b": "MAS",
+      "km": 130,
+      "minutes": 120
+    },
+    {
+      "a": "SBC",
+      "b": "YPR",
+      "km": 5,
+      "minutes": 10
+    },
+    {
+      "a": "SBC",
+      "b": "MYS",
+      "km": 139,
+      "minutes": 152
+    },
+    {
+      "a": "YPR",
+      "b": "UBL",
+      "km": 470,
+      "minutes": 513
+    },
+    {
+      "a": "UBL",
+      "b": "PUNE",
+      "km": 560,
+      "minutes": 672
+    },
+    {
+      "a": "PUNE",
+      "b": "CSMT",
+      "km": 192,
+      "minutes": 209
+    },
+    {
+      "a": "PUNE",
+      "b": "SUR",
+      "km": 263,
+      "minutes": 263
+    },
+    {
+      "a": "SUR",
+      "b": "SC",
+      "km": 340,
+      "minutes": 371
+    },
+    {
+      "a": "SUR",
+      "b": "GTL",
+      "km": 375,
+      "minutes": 409
+    },
+    {
+      "a": "KPD",
+      "b": "CBE",
+      "km": 370,
+      "minutes": 370
+    },
+    {
+      "a": "CBE",
+      "b": "ERS",
+      "km": 195,
+      "minutes": 213
+    },
+    {
+      "a": "JBP",
+      "b": "ET",
+      "km": 245,
+      "minutes": 245
+    },
+    {
+      "a": "JBP",
+      "b": "PRYJ",
+      "km": 365,
+      "minutes": 365
+    },
+    {
+      "a": "JBP",
+      "b": "NGP",
+      "km": 290,
+      "minutes": 387
+    },
+    {
+      "a": "BPL",
+      "b": "RTM",
+      "km": 300,
+      "minutes": 300
+    },
+    {
+      "a": "BPL",
+      "b": "KOTA",
+      "km": 360,
+      "minutes": 360
+    },
+    {
+      "a": "LKO",
+      "b": "DDU",
+      "km": 320,
+      "minutes": 349
+    },
+    {
+      "a": "BSL",
+      "b": "NGP",
+      "km": 390,
+      "minutes": 360
+    },
+    {
+      "a": "BSL",
+      "b": "ST",
+      "km": 330,
+      "minutes": 360
+    },
+    {
+      "a": "NGP",
+      "b": "KGP",
+      "km": 1000,
+      "minutes": 1000
+    },
+    {
+      "a": "MAS",
+      "b": "GTL",
+      "km": 450,
+      "minutes": 491
+    },
+    {
+      "a": "VGLJ",
+      "b": "CNB",
+      "km": 220,
+      "minutes": 220
+    },
+    {
+      "a": "BCT",
+      "b": "CSMT",
+      "km": 4,
+      "minutes": 12
+    },
+    {
+      "a": "ADI",
+      "b": "RTM",
+      "km": 320,
+      "minutes": 349
+    },
+    {
+      "a": "CDG",
+      "b": "JP",
+      "km": 530,
+      "minutes": 636
+    },
+    {
+      "a": "PRYJ",
+      "b": "PNBE",
+      "km": 360,
+      "minutes": 360
+    },
+    {
+      "a": "UBL",
+      "b": "GTL",
+      "km": 250,
+      "minutes": 300
+    },
+    {
+      "a": "MYS",
+      "b": "UBL",
+      "km": 400,
+      "minutes": 533
+    },
+    {
+      "a": "ERS",
+      "b": "MAS",
+      "km": 690,
+      "minutes": 753
+    },
+    {
+      "a": "BBS",
+      "b": "HWH",
+      "km": 440,
+      "minutes": 377
+    },
+    {
+      "a": "CSMT",
+      "b": "SC",
+      "km": 770,
+      "minutes": 840
+    },
+    {
+      "a": "NGP",
+      "b": "BZA",
+      "km": 650,
+      "minutes": 650
+    }
+  ]
+}
