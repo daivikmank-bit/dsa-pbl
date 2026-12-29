@@ -15,6 +15,7 @@ import Story from './screens/Story'
 // the control-room screens carry Recharts: load them on first visit
 const Admin = lazy(() => import('./screens/Admin'))
 const Complexity = lazy(() => import('./screens/Complexity'))
+const Database = lazy(() => import('./screens/Database'))
 const TatkalArena = lazy(() => import('./screens/TatkalArena'))
 
 // Passenger journey first, then the control-room screens.
@@ -29,9 +30,10 @@ const NAV: { to: string; label: string; code: string; ops?: boolean }[] = [
   { to: '/tatkal', label: 'Tatkal Arena', code: '07', ops: true },
   { to: '/admin', label: 'Control', code: '08', ops: true },
   { to: '/complexity', label: 'Complexity', code: '09', ops: true },
+  { to: '/database', label: 'Database', code: '10', ops: true },
 ]
 
-const OPS_ROUTES = ['/tatkal', '/admin', '/complexity']
+const OPS_ROUTES = ['/tatkal', '/admin', '/complexity', '/database']
 
 function Toggle({ on, label, onChange, hint }: { on: boolean; label: string; onChange: (v: boolean) => void; hint: string }) {
   return (
@@ -101,6 +103,7 @@ function Screens() {
           <Route path="/pnr" element={<Pnr />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/complexity" element={<Complexity />} />
+          <Route path="/database" element={<Database />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

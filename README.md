@@ -10,6 +10,7 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 | `core/`    | Hand-written data structures (the graded part) + `tracer.py`  |
 | `engine/`  | Search, Inventory, Allocation, Fare, Booking, Waitlist services |
 | `api/`     | FastAPI app and routers (`/docs` for the API explorer)        |
+| `db/`      | SQLite store: bookings, passengers (status + waitlist order), event log |
 | `data/`    | Seed JSON: 40 stations, 69 tracks, 25 trains, fare rules, 3,000 bookings, demo scenarios |
 | `scripts/` | `generate_seed.py` (seed 42; `--bookings` also writes bookings + demo scenarios), `bench.py`, `cli.py` |
 | `docs/`    | [Demo day script and checklist](docs/demo_day.md), [complexity table](docs/complexity_table.md), [benchmarks](docs/benchmarks.md) |
@@ -33,7 +34,12 @@ curl -X POST localhost:8000/demo/reset              # back to the seeded state b
 .venv/bin/python scripts/bench.py      # timings at 1k/10k/100k -> data/bench_results.json + docs/ (~10 s)
 ```
 
-The API loads `data/bookings_seed.json` at start-up (about 1 s). `GET /demo/scenarios`
+Bookings live in SQLite at `data/railfix.db` (created on first start from
+`data/bookings_seed.json`; `RAILFIX_DB=/other/path.db` to move it, `RAILFIX_DB=off` for memory only).
+At start-up every structure is rebuilt from the database (about 0.3 s); each booking, cancellation,
+promotion and hold expiry is written back in one transaction. `POST /demo/reset` reseeds it.
+The **Database** screen (`/database`) shows the event log, the waitlist from the structures next to
+the same rows from the tables, and a memory-vs-disk consistency check. `GET /demo/scenarios`
 lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting passengers).
 
 ## Rules for `core/`

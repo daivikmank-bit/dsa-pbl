@@ -44,6 +44,21 @@ If a card errors, press **Run again**: it wipes that run and rebuilds it. If eve
 odd, `curl -X POST localhost:8000/demo/reset`. `tests/engine/test_edge_cases.py` checks every
 number on these cards.
 
+## Add-on: the database and the waiting list (3 min)
+
+Open **Database** (`/database`) beside **PNR**. Reset first. Bookings are stored in SQLite
+(`data/railfix.db`); the structures are rebuilt from it at start-up.
+
+| Time | Show | Say |
+| --- | --- | --- |
+| 0:00 | Database screen: 3,000 bookings, loaded from database in about 0.3 s; *Waiting list, twice* for 20601 2A on 15 Jan: Rahul Gupta RAC 1; Arjun (SS), Aditya (LD), Sai (GN) waiting | Each list is one structure: a queue for RAC, a max-heap for quotas, a queue for general. The table on the right holds only status and arrival order (seq) |
+| 0:40 | **Cancel demo ticket 7120115000** | One cancellation, one transaction: Rahul is confirmed in A1-5, Arjun (senior citizen) jumps to RAC through the heap. The event log shows CANCEL, PROMOTE ×2 and SKIP ×7 |
+| 1:20 | Click a SKIP PNR | The freed berth doesn't cover their trip: skipped, but they keep their place |
+| 1:50 | Ctrl-C the API, start it again, reload | The queues and the heap were rebuilt from the tables: Arjun is still RAC 1, 7120115000 stays cancelled |
+| 2:30 | **Check memory = disk** | Every booking in memory equals its rows on disk, waitlist order included |
+
+Talking point: SQLite's own indexes are B+ trees, the structure we built by hand for bookings by date.
+
 ## Likely viva questions
 
 - **Why a segment tree, not an array per segment?** Range update and range max are both
@@ -63,6 +78,12 @@ number on these cards.
 - **Why greedy for the berth-change plan?** Taking the berth that stays free furthest each
   time is optimal for interval cover: any plan can be swapped step by step into the greedy
   one without adding a change.
+- **Why keep the structures if there is a database?** The database is the durable copy; the
+  structures are the working copy that answers search, seating and promotion fast. SQL never
+  decides who gets promoted: the tables store status and arrival order, the heap and queues
+  give promotion order.
+- **What if the server crashes mid-cancellation?** The cancellation, its promotions and skips
+  are written in one transaction, so the database never holds a half-moved waitlist.
 - **What is a train "run"?** The date the train left its origin. Boarding at Pune on the
   16th can be the same run as boarding at Delhi on the 15th, so both compete for berths.
 

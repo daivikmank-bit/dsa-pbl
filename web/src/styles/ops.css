@@ -115,3 +115,30 @@
   .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ------------------------------------------------------------------ Database */
+.db-metrics { margin-bottom: 12px; }
+.db-metrics dd .small { font-weight: 400; }
+.db-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+.db-check { font-family: var(--font-mono); font-size: 0.85rem; padding: 4px 10px; border: 1px solid; }
+.db-check.ok { color: var(--emerald); border-color: var(--emerald); }
+.db-check.bad { color: var(--tone-reject); border-color: var(--tone-reject); }
+.toggle-inline { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.db-run { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.db-run h2 { margin: 0 12px 0 0; }
+.db-twin { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.db-twin h3 { margin: 0 0 6px; }
+.db-twin h3 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.db-rows { width: 100%; margin-bottom: 10px; }
+.db-rows caption { text-align: left; color: var(--muted); padding: 2px 0; }
+.db-rows td { padding: 3px 6px; }
+.db-sql { background: #04101f; border: 1px solid var(--line); color: #9fd3a8; padding: 8px 12px; font-size: 0.78rem; overflow-x: auto; margin: 0 0 10px; }
+.db-events { width: 100%; }
+.db-events td { padding: 4px 6px; vertical-align: top; }
+.db-kind { display: inline-block; min-width: 92px; text-align: center; font-family: var(--font-mono); font-size: 0.66rem; font-weight: 800; padding: 1px 6px; border: 1px solid var(--line-strong); }
+.db-kind.k-book { color: #8ab8ff; border-color: #4d8dff; }
+.db-kind.k-cancel { color: #f0a0a2; border-color: var(--tone-reject); }
+.db-kind.k-promote { color: var(--emerald); border-color: var(--emerald); }
+.db-kind.k-skip { color: var(--saffron); border-color: var(--saffron); }
+.db-kind.k-reset { color: var(--muted); }
+@media (max-width: 900px) { .db-twin { grid-template-columns: 1fr; } }

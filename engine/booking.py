@@ -11,6 +11,11 @@ Berths are held when the passenger reaches the review step, before payment, and
 released if they go Back or do not pay within HOLD_SECONDS. The earliest expiry is
 always at the top of the heap, so expiring holds costs O(log n) each and checking
 costs O(1). Confirm is idempotent: paying twice for one session returns the same PNR.
+
+Persistence (optional): with a ``journal`` attached (db.store.Store), every public
+method that changes bookings ends by writing the bookings it touched, plus one event
+row per book / cancel / promote / skip / hold expiry, in a single transaction. The
+structures above are rebuilt from those rows by ``restore`` at start-up.
 """
 
 import datetime as dt
@@ -20,6 +25,7 @@ from core.binary_heap import MinHeap
 from core.bplus_tree import BPlusTree
 from core.fenwick_tree import FenwickTree
 from core.hash_table import HashTable, make_pnr
+from core.sorting import merge_sort
 from core.stack import Stack, StackEmpty
 from core.tracer import NULL_TRACER, Tracer
 from engine.catalog import parse_date
@@ -79,6 +85,30 @@ class BookingService:
         self.clock = clock or time.monotonic
         self.hold_heap = MinHeap(key=lambda e: (e["expires"], e["seq"]), label=lambda e: e["sid"])
         self._hold_seq = 0
+        self.journal = None        # db.store.Store, or None for in-memory only
+        self._dirty = []           # PNRs changed since the last flush
+        self._events = []          # (kind, pnr, detail) since the last flush
+
+    # persistence ---------------------------------------------------------------
+    def _touch(self, pnr):
+        if self.journal is not None and pnr not in self._dirty:
+            self._dirty.append(pnr)
+
+    def _log(self, kind, pnr, detail):
+        if self.journal is not None:
+            self._events.append((kind, pnr, detail))
+
+    def _flush(self):
+        """Write every touched booking and the events, in one transaction."""
+        if self.journal is None or not (self._dirty or self._events):
+            return
+        rows = [self.db_record(self.pnrs.get(pnr)) for pnr in self._dirty if pnr in self.pnrs]
+        events, self._dirty, self._events = self._events, [], []
+        self.journal.save(rows, events)
+
+    def db_record(self, b):
+        """record() plus the columns the database keeps for queries and ordering."""
+        return dict(self.record(b), start_date=b["start_date"], created=b["created"])
 
     # validation ------------------------------------------------------------
     def _day_index(self, d):
@@ -180,6 +210,10 @@ class BookingService:
         self.by_date.insert((booking["date"], pnr), pnr)
         self.daily_count.update(day, 1)
         self.daily_revenue.update(day, booking["total_fare"])
+        self._touch(pnr)
+        self._log("BOOK", pnr, f"{train.number} {cls} {from_code}->{to_code} {travel_date}: " +
+                  ", ".join(self._label(booking, p) for p in booking["passengers"]))
+        self._flush()
 
         t = Tracer()
         self.pnrs.tracer = t
@@ -282,13 +316,19 @@ class BookingService:
         self.daily_revenue.update(day, -refund)
         if all(p["status"] == "CAN" for p in b["passengers"]):
             self.daily_count.update(day, -1)
+        self._touch(pnr)
+        self._log("CANCEL", pnr, f"passenger(s) {', '.join(map(str, cancelled))}, refund Rs {refund}")
 
         events = self._promote(number, start, cls)
+        skipped = [k for k in self.waitlist.last_skipped
+                   if not any(e["pnr"] == k["pnr"] and e["p"] + 1 == k["passenger"] for e in events)]
+        for k in skipped:
+            self._log("SKIP", k["pnr"], f"passenger {k['passenger']} stays {k['list']}: {k['reason']}")
+        self._flush()
         inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (-1)")]
         inspectors += self.waitlist.inspector(number, start, cls)
         return {"pnr": pnr, "cancelled": cancelled, "refund": refund,
-                "skipped": [k for k in self.waitlist.last_skipped
-                            if not any(e["pnr"] == k["pnr"] and e["p"] + 1 == k["passenger"] for e in events)][:12],
+                "skipped": skipped[:12],
                 "promoted": [{"pnr": e["pnr"], "passenger": e["p"] + 1, "from": e["from"], "to": e["to"],
                               "berth": e["berth"]} for e in events],
                 "booking": self.view(b)}, inspectors
@@ -302,6 +342,9 @@ class BookingService:
             q["status"] = e["to"]
             if e["to"] == "CNF":
                 q["berth"] = e["berth"]
+            self._touch(e["pnr"])
+            where = f" {e['berth']['coach']}-{e['berth']['berth']}" if e["berth"] else ""
+            self._log("PROMOTE", e["pnr"], f"passenger {e['p'] + 1}: {e['from']} -> {e['to']}{where}")
         return events
 
     def _try_seat(self, number, start, cls):
@@ -315,29 +358,43 @@ class BookingService:
     def export(self):
         """Every booking in creation order, in the compact form restore() reads."""
         rows = [self.pnrs.get(k) for k in self.pnrs.keys()]
-        from core.sorting import merge_sort
-        out = []
-        for b in merge_sort(rows, key=lambda b: b["created"]):
-            out.append({
-                "pnr": b["pnr"], "train": b["train"], "date": b["date"], "from": b["from"], "to": b["to"],
-                "class": b["class"], "quota": b["quota"], "tatkal": b["tatkal"],
-                "passengers": [{"name": p["name"], "age": p["age"], "gender": p["gender"], "pref": p["pref"],
-                                "status": p["status"],
-                                "berth": None if p["berth"] is None else
-                                [p["berth"]["coach_index"], p["berth"]["berth"]]} for p in b["passengers"]],
-            })
+        return [self.record(b) for b in merge_sort(rows, key=lambda b: b["created"])]
+
+    def record(self, b):
+        """One booking in the compact saved form. Waiting passengers carry their queue
+        order (seq); refunded appears once something was refunded."""
+        out = {
+            "pnr": b["pnr"], "train": b["train"], "date": b["date"], "from": b["from"], "to": b["to"],
+            "class": b["class"], "quota": b["quota"], "tatkal": b["tatkal"], "passengers": [],
+        }
+        if b["refunded"]:
+            out["refunded"] = b["refunded"]
+        for p in b["passengers"]:
+            q = {"name": p["name"], "age": p["age"], "gender": p["gender"], "pref": p["pref"],
+                 "status": p["status"],
+                 "berth": [p["berth"]["coach_index"], p["berth"]["berth"]]
+                 if p["status"] == "CNF" and p["berth"] else None}
+            if p["status"] in ("RAC", "WL"):
+                q["seq"] = self.waitlist.seq_of(p["id"])
+            out["passengers"].append(q)
         return out
 
     def restore(self, records):
         """Load bookings saved by export() without re-running allocation.
 
-        Confirmed passengers re-hold their recorded berths (O(segments) each);
-        waiting passengers rejoin RAC / the waitlist in their original order.
+        Confirmed passengers re-hold their recorded berths (O(segments) each).
+        Cancelled passengers stay cancelled. Waiting passengers go back on the list
+        their saved status names (RAC or WL), in saved seq order (merge sort,
+        O(w log w)), so the RAC queue, quota heap and general queue come back exactly
+        as they were, including quota promotions that jumped ahead of earlier arrivals.
+        Records without seq (older files) keep their order in the file.
         Per-day totals are summed into arrays and the Fenwick trees are built
         in O(n). Much faster than replaying book() for 3,000 bookings.
         """
         counts = [0] * WINDOW_DAYS
         revenue = [0] * WINDOW_DAYS
+        waiting = []   # (seq, booking, passenger, entry)
+        order = 0
         for r in records:
             train = self.catalog.train(r["train"])
             i, j = train.stretch(r["from"], r["to"])
@@ -353,21 +410,23 @@ class BookingService:
                 "quota": r["quota"], "tatkal": r["tatkal"], "created": self._created,
                 "dep": train.stops[i]["dep"], "arr": train.stops[j]["arr"],
                 "fare": fare, "total_fare": fare["per_passenger"] * len(r["passengers"]),
-                "refunded": 0, "passengers": [],
+                "refunded": r.get("refunded", 0), "passengers": [],
             }
             for k, p in enumerate(r["passengers"]):
                 person = {"name": p["name"], "age": p["age"], "gender": p["gender"], "pref": p["pref"]}
                 entry_id = f"{pnr}/{k + 1}"
-                berth = None
-                if p["status"] == "CNF":
+                status, berth = p["status"], None
+                if status == "CNF":
                     berth = self.inventory.hold(train.number, start, r["class"], i, j, p["berth"][0], p["berth"][1])
-                    status = "CNF"
-                else:
-                    status = self.waitlist.add(train.number, start, r["class"], {
-                        "id": entry_id, "pnr": pnr, "p": k, "i": i, "j": j, "quota": r["quota"],
-                        "name": p["name"], "from": r["from"], "to": r["to"], "passenger": person})
                 q = dict(person, id=entry_id, status=status, berth=berth)
-                q["booked_as"] = self._label(booking, q)
+                if status in ("RAC", "WL"):
+                    order += 1
+                    entry = {"id": entry_id, "pnr": pnr, "p": k, "i": i, "j": j, "quota": r["quota"],
+                             "name": p["name"], "from": r["from"], "to": r["to"], "passenger": person,
+                             "seq": p.get("seq") or order}
+                    waiting.append((entry["seq"], booking, q, entry))
+                else:
+                    q["booked_as"] = self._label(booking, q)
                 booking["passengers"].append(q)
             self.pnrs.put(pnr, booking)
             self.by_date.insert((booking["date"], pnr), pnr)
@@ -376,8 +435,13 @@ class BookingService:
             if self._pnr_counter.get(key, 0) < used:
                 self._pnr_counter.put(key, used)
             day = self._day_index(travel_date)
-            counts[day] += 1
-            revenue[day] += booking["total_fare"]
+            if not all(q["status"] == "CAN" for q in booking["passengers"]):
+                counts[day] += 1
+            revenue[day] += booking["total_fare"] - booking["refunded"]
+        for _, booking, q, entry in merge_sort(waiting, key=lambda w: w[0]):
+            self.waitlist.put_back(booking["train"], booking["start_date"], booking["class"], entry, q["status"])
+        for _, booking, q, _ in waiting:
+            q["booked_as"] = self._label(booking, q)
         self.daily_count.build(counts)
         self.daily_revenue.build(revenue)
         return len(records)
@@ -454,6 +518,7 @@ class BookingService:
             s.steps.tracer = NULL_TRACER
         if top["kind"] == "review":
             self._release_hold(s)
+            self._flush()
         return s.state(), payload("stack", "pop (Back)", "O(1)", s.steps.snapshot(), t)
 
     # holds -------------------------------------------------------------------
@@ -517,11 +582,14 @@ class BookingService:
             if only is not None and s.id not in only:
                 keep.append(e)
                 continue
+            held = [f"{b['coach']}-{b['berth']}" for b in s.hold["berths"] if b is not None]
+            self._log("HOLD_EXPIRED", None, f"session {s.id} did not pay; released {', '.join(held)}")
             promoted = self._release_hold(s)
             s.expired = True
             out.append({"session": s.id, "promoted": promoted})
         for e in keep:
             self.hold_heap.push(e)
+        self._flush()
         return out
 
     def end_session(self, sid):
@@ -537,6 +605,7 @@ class BookingService:
         while (k := self.hold_heap.index_where(lambda e: e["sid"] == sid)) >= 0:
             self.hold_heap.remove_at(k)
         self.sessions.delete(sid)
+        self._flush()
         return True
 
     def hold_inspector(self, operation="hold expiry"):
@@ -617,7 +686,7 @@ class BookingService:
         start = parse_date(start_date)
         hi = start + dt.timedelta(days=4)
         rows = self.by_date.range_query((start.isoformat(),), (hi.isoformat(), "~"))
-        removed = 0
+        removed, gone = 0, []
         for key, pnr in rows:
             b = self.pnrs.get(pnr)
             if b is None or b["train"] != number or b["start_date"] != start.isoformat():
@@ -628,6 +697,7 @@ class BookingService:
             self.daily_revenue.update(day, -(b["total_fare"] - b["refunded"]))
             self.pnrs.delete(pnr)
             self.by_date.delete(key)
+            gone.append(pnr)
             if (number, b["date"]) in self._pnr_counter:
                 self._pnr_counter.delete((number, b["date"]))
             removed += 1
@@ -639,4 +709,8 @@ class BookingService:
         for cls in train.classes:
             self.inventory.drop(number, start, cls)
             self.waitlist.drop(number, start, cls)
+        if self.journal is not None:
+            self._dirty = [p for p in self._dirty if p not in gone]
+            self.journal.delete(gone, [("PURGE", None, f"demo re-run cleared {removed} bookings on {number} "
+                                                        f"run {start.isoformat()}")] if gone else [])
         return removed

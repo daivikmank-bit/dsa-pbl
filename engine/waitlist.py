@@ -13,6 +13,11 @@ Promotion after a cancellation (``promote``):
 A passenger whose stretch does not fit is skipped, not blocked: segment-wise
 booking means a later passenger on a shorter stretch may fit.
 
+Every entry carries ``seq``, its place in the list it is on now: arrival order on
+the waitlist (the quota heap breaks ties with it), and a fresh number when it moves
+up to RAC, so RAC order is seq order too. Saving (status, seq) per passenger is
+enough for ``put_back`` to rebuild every queue and heap exactly after a restart.
+
 RAC here is a count of passengers waiting with a guaranteed place on the train
 (RailFix does not model two passengers sharing a side-lower berth).
 """
@@ -54,6 +59,7 @@ class WaitlistService:
     def __init__(self, catalog):
         self.catalog = catalog
         self._states = HashTable()
+        self._entries = HashTable()   # entry id -> entry, for passengers waiting now
         self._seq = 0
         self.last_skipped = []
 
@@ -69,8 +75,20 @@ class WaitlistService:
     def drop(self, number, start_date, cls):
         """Forget one run's RAC and waitlist (used to re-run a demo scenario)."""
         key = (str(number), parse_date(start_date).isoformat(), cls)
-        if key in self._states:
+        st = self._states.get(key)
+        if st is not None:
+            for e in st.rac.to_list() + st.wl_order():
+                self._forget(e["id"])
             self._states.delete(key)
+
+    def _forget(self, entry_id):
+        if entry_id in self._entries:
+            self._entries.delete(entry_id)
+
+    def seq_of(self, entry_id):
+        """The saved order number of a waiting passenger, or None."""
+        e = self._entries.get(entry_id)
+        return None if e is None else e["seq"]
 
     def add(self, number, start_date, cls, entry):
         """Put a passenger on RAC if there is room, else on the waitlist. Returns 'RAC' or 'WL'."""
@@ -79,6 +97,7 @@ class WaitlistService:
         st = self.state(number, start_date, cls)
         self._seq += 1
         entry["seq"] = self._seq
+        self._entries.put(entry["id"], entry)
         if len(st.rac) < st.rac_limit:
             st.rac.enqueue(entry)
             return "RAC"
@@ -88,8 +107,28 @@ class WaitlistService:
             st.wl_quota.push(entry)
         return "WL"
 
+    def put_back(self, number, start_date, cls, entry, where):
+        """Restore a saved waiting passenger onto 'RAC' or 'WL' (call in seq order).
+
+        Unlike add(), the list comes from the saved status, not from free RAC room:
+        a quota passenger promoted to RAC ahead of an earlier general one stays there.
+        """
+        if entry["quota"] not in QUOTAS:
+            raise ValueError(f"quota must be one of {QUOTAS}")
+        st = self.state(number, start_date, cls)
+        if entry["seq"] > self._seq:
+            self._seq = entry["seq"]
+        self._entries.put(entry["id"], entry)
+        if where == "RAC":
+            st.rac.enqueue(entry)
+        elif entry["quota"] == "GN":
+            st.wl_queue.enqueue(entry)
+        else:
+            st.wl_quota.push(entry)
+
     def remove(self, number, start_date, cls, entry_id):
         st = self.state(number, start_date, cls)
+        self._forget(entry_id)
         if st.rac.remove(entry_id) is not None:
             return "RAC"
         if st.wl_queue.remove(entry_id) is not None:
@@ -121,6 +160,7 @@ class WaitlistService:
             berth = try_seat(e)
             if berth is not None:
                 st.rac.remove(e["id"])
+                self._forget(e["id"])
                 events.append({"id": e["id"], "pnr": e["pnr"], "p": e["p"], "from": "RAC", "to": "CNF", "berth": berth})
             else:
                 self.last_skipped.append(_skip(e, "RAC", "no berth free for the whole of their stretch"))
@@ -135,6 +175,8 @@ class WaitlistService:
         # 3. WL -> RAC while there is room
         while len(st.rac) < st.rac_limit and st.wl_len() > 0:
             e = st.wl_quota.pop() if len(st.wl_quota) else st.wl_queue.dequeue()
+            self._seq += 1
+            e["seq"] = self._seq     # its place in the RAC queue
             st.rac.enqueue(e)
             events.append({"id": e["id"], "pnr": e["pnr"], "p": e["p"], "from": "WL", "to": "RAC", "berth": None})
         return events

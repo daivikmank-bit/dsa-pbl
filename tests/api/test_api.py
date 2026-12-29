@@ -203,3 +203,17 @@ def test_group_plan_is_a_dry_run():
     v = body(client.get(f"/trains/{TRAIN}/coach/{r['coach']}", params={"date": DATE, "from": "NDLS", "to": "SBC"}))
     assert all(b["free"] for b in v["result"]["berths"] if b["berth"] in r["placement"])   # nothing held
     body(client.get(f"/trains/{TRAIN}/group-plan", params=dict(params, ages="30")), 400)
+
+
+def test_database_endpoints_follow_a_cancellation():
+    body(client.post("/demo/reset"))
+    st = body(client.get("/db/status"))["result"]
+    assert st["bookings"] == st["bookings_in_memory"] >= 2900
+    body(client.post("/pnr/7120115000/cancel"))
+    kinds = [e["kind"] for e in body(client.get("/db/events"))["result"]["events"]]
+    assert {"CANCEL", "PROMOTE", "SKIP"} <= set(kinds)
+    w = body(client.get("/db/waitlist", params={"train": TRAIN, "start_date": DATE, "cls": "2A"}))["result"]
+    assert [(r["pnr"], r["status"]) for r in w["database"] if r["status"] == "RAC"] == [("7120115051", "RAC")]
+    assert [e["pnr"] for e in w["memory"] if e["list"] == "RAC"] == ["7120115051"]
+    c = body(client.get("/db/consistency"))["result"]
+    assert c["consistent"] and c["bookings_in_database"] == c["bookings_in_memory"]
