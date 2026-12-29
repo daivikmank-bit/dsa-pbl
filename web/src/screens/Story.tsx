@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { storyApi, type Booking, type StoryChapter, type StoryStep } from '../api/railfix'
-import { useSettings } from '../app/Settings'
-import { useInspector } from '../inspector/InspectorContext'
 
 /** An e-ticket, as the passenger would see it once it is issued. */
 function ETicket({ b, compact = false }: { b: Booking; compact?: boolean }) {
@@ -260,8 +258,7 @@ function Stage({ s }: { s: StoryStep }) {
 
 /**
  * Story mode: the Sharma family's journey, Delhi to Bengaluru, from the first keystroke to the
- * issued ticket. Each chapter runs on the live backend; the DS Inspector on the right explains
- * how that step is solved and shows the real structures behind it.
+ * issued ticket. Each chapter runs on the live backend; the presenter notes say how that step is solved.
  */
 export default function Story() {
   const [params, setParams] = useSearchParams()
@@ -272,21 +269,10 @@ export default function Story() {
   const [runs, setRuns] = useState(0)
   const [finished, setFinished] = useState('')
   const [err, setErr] = useState<{ key: string; msg: string } | null>(null)
-  const { dev, set } = useSettings()
-  const { show, setOpen } = useInspector()
   const raw = Math.max(0, Number(params.get('ch') ?? 0) || 0)
   const n = chapters.length ? Math.min(raw, chapters.length - 1) : raw   // ?ch=99 shows the last chapter
   const key = `${n}:${runs}`
   const busy = chapters.length > 0 && finished !== key
-
-  // The story is told through the inspector, so Developer Mode is switched on while it is open,
-  // and back off on leaving if it was off before.
-  useEffect(() => {
-    const turnedOn = !dev
-    if (turnedOn) set({ dev: true })
-    setOpen(true)
-    return () => { if (turnedOn) set({ dev: false }) }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     storyApi.chapters().then((r) => setChapters(r.result))
@@ -300,7 +286,6 @@ export default function Story() {
       .then((r) => {
         if (!live) return
         setStep(r.result)
-        show(r.inspector, { ...r.result.explain, chapter: `${n + 1} · ${r.result.title}` })
       })
       .catch((e) => { if (live) setErr({ key, msg: String((e as Error).message ?? e) }) })
       .finally(() => { if (live) setFinished(key) })
@@ -335,7 +320,7 @@ export default function Story() {
         </div>
         <button className="btn-sm btn-ghost" onClick={() => (n === 0 ? setRuns((r) => r + 1) : go(0))} disabled={busy}>↺ Restart</button>
       </header>
-      <p className="muted small">Delhi → Bengaluru, from the first keystroke to the ticket. The DS Inspector on the right shows how each step is solved. Use <kbd>←</kbd> <kbd>→</kbd>.</p>
+      <p className="muted small">Delhi → Bengaluru, from the first keystroke to the ticket. Presenter notes under each chapter say how it is solved. Use <kbd>←</kbd> <kbd>→</kbd>.</p>
 
       <ol className="story-rail" aria-label="Chapters">
         {chapters.map((c) => (

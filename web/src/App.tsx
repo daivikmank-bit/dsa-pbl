@@ -2,8 +2,6 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion'
 import { lazy, Suspense } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useSettings } from './app/Settings'
-import { InspectorProvider, useInspector } from './inspector/InspectorContext'
-import InspectorDrawer from './inspector/InspectorDrawer'
 import Booking from './screens/Booking'
 import Coach from './screens/Coach'
 import EdgeCases from './screens/EdgeCases'
@@ -46,7 +44,6 @@ function Toggle({ on, label, onChange, hint }: { on: boolean; label: string; onC
 
 function TopBar() {
   const { dev, presentation, reducedMotion, set } = useSettings()
-  const { open, setOpen } = useInspector()
   return (
     <header className="topbar" data-theme="ops">
       <NavLink to="/" className="brand" aria-label="RailFix home">
@@ -65,11 +62,10 @@ function TopBar() {
         ))}
       </nav>
       <div className="topbar-tools">
-        <Toggle on={dev} label="Developer" onChange={(v) => { set({ dev: v }); if (v) setOpen(true) }}
-          hint="Developer Mode: show the DS Inspector with the backend's real snapshots and traces" />
+        <Toggle on={dev} label="Developer" onChange={(v) => set({ dev: v })}
+          hint="Developer Mode: show the structure panels inside each screen" />
         <Toggle on={presentation} label="Projector" onChange={(v) => set({ presentation: v })} hint="Larger type and stronger contrast" />
         <Toggle on={reducedMotion} label="Calm" onChange={(v) => set({ reducedMotion: v })} hint="Reduce motion" />
-        {dev && !open && <button className="btn-sm btn-ghost" onClick={() => setOpen(true)}>Inspector</button>}
       </div>
     </header>
   )
@@ -113,13 +109,11 @@ function Screens() {
 }
 
 function Shell() {
-  const { dev, reducedMotion } = useSettings()
-  const { open, fullscreen } = useInspector()
-  const docked = dev && !fullscreen ? (open ? 'docked' : 'railed') : ''
+  const { reducedMotion } = useSettings()
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
       <a className="skip" href="#content">Skip to content</a>
-      <div className={`app ${docked}`}>
+      <div className="app">
         <TopBar />
         <div id="content">
           <Screens />
@@ -129,15 +123,12 @@ function Shell() {
           <span className="mono">RailFix · data structures on the line</span>
         </footer>
       </div>
-      <InspectorDrawer />
     </MotionConfig>
   )
 }
 
 export default function App() {
   return (
-    <InspectorProvider>
-      <Shell />
-    </InspectorProvider>
+    <Shell />
   )
 }

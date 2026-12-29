@@ -44,7 +44,6 @@
   --shadow-1: 0 1px 0 rgba(7, 24, 46, 0.04), 0 1px 3px rgba(7, 24, 46, 0.08);
   --shadow-2: 0 10px 30px -12px rgba(7, 24, 46, 0.35);
 
-  --dock: 440px;            /* inspector width (set from JS) */
   --topbar: 60px;
 
   font-family: var(--font-ui);
@@ -57,7 +56,7 @@
 }
 
 /* presentation mode: larger type and stronger contrast for a projector */
-:root[data-presentation='on'] { font-size: 18px; --dock: 520px; }
+:root[data-presentation='on'] { font-size: 18px; }
 :root[data-presentation='on'] .muted { color: var(--text-2); }
 
 [data-theme='ops'] {

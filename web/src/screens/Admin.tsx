@@ -5,7 +5,6 @@ import { adminApi, type Slot, type Station, type Track, type ZoneNode } from '..
 import type { ApiResult, InspectorPayload } from '../api/types'
 import { useSettings } from '../app/Settings'
 import RailMap, { loadNetwork } from '../components/RailMap'
-import { useInspector } from '../inspector/InspectorContext'
 import StructureCard from '../inspector/StructureCard'
 
 type Call = <T>(fn: () => Promise<ApiResult<T>>, keep?: (p: InspectorPayload[]) => void) => Promise<T | null>
@@ -43,7 +42,6 @@ function Kpi({ label, value, tone }: { label: string; value: ReactNode; tone?: '
 }
 
 export default function Admin() {
-  const { show } = useInspector()
   const [history, setHistory] = useState<string[]>([])
   const [error, setError] = useState('')
   const [net, setNet] = useState<{ stations: Station[]; tracks: Track[] } | null>(null)
@@ -56,7 +54,6 @@ export default function Admin() {
     setError('')
     try {
       const r = await fn()
-      show(r.inspector)
       keep?.(asList(r.inspector))
       const h = await adminApi.history()
       setHistory(h.result)

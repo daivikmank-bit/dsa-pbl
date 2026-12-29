@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
+import { apiGet } from '../api/client'
 import type { InspectorPayload } from '../api/types'
 import { useSettings } from '../app/Settings'
 import ArrayView from './ArrayView'
 import GraphView from './GraphView'
 import HeapView from './HeapView'
 import { describe, TONE_LABEL, toneOf } from './highlight'
-import { useInspector } from './InspectorContext'
 import ListView from './ListView'
 import RecursionView from './RecursionView'
 import StackView from './StackView'
@@ -84,10 +84,24 @@ export function PlayerBar({ n, pl }: { n: number; pl: ReturnType<typeof usePlaye
   )
 }
 
+interface SpaceRow { structure: string; space: string; ids: string[] }
+
+// time/space complexity per structure, from the backend's complexity table (fetched once)
+let spaceTable: Promise<SpaceRow[]> | null = null
+function useSpaceOf(structure: string) {
+  const [rows, setRows] = useState<SpaceRow[]>([])
+  useEffect(() => {
+    spaceTable ??= apiGet<{ complexity: SpaceRow[] }>('/bench').then((r) => r.result.complexity).catch(() => [])
+    let live = true
+    spaceTable.then((t) => { if (live) setRows(t) })
+    return () => { live = false }
+  }, [])
+  return rows.find((r) => r.ids.includes(structure))
+}
+
 export default function StructureCard({ p }: { p: InspectorPayload }) {
   const n = p.steps.length
   const pl = usePlayer(n)
-  const { complexityOf } = useInspector()
   const { reducedMotion } = useSettings()
   // a short trace replays itself as it arrives, so a keystroke visibly walks the trie
   useEffect(() => {
@@ -95,7 +109,7 @@ export default function StructureCard({ p }: { p: InspectorPayload }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const step = pl.upto >= 0 ? p.steps[pl.upto] : undefined
   const tone = toneOf(step?.op)
-  const row = complexityOf(p.structure)
+  const row = useSpaceOf(p.structure)
   const counters = Object.entries(p.counters ?? {}).filter(([, v]) => v)
   return (
     <section className="icard" data-tone={tone}>

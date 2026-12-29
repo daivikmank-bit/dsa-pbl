@@ -94,8 +94,6 @@
 
 .direct { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 20px; align-items: start; }
 .direct-map { position: sticky; top: calc(var(--topbar) + 16px); }
-.app.docked .direct { grid-template-columns: minmax(0, 1fr); }
-.app.docked .direct-map { display: none; }
 .journeys { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .journey {
   position: relative; display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: auto auto; gap: 10px 22px;
@@ -222,7 +220,6 @@
 .berth.picked .segbar i.sold, .berth.chosen .segbar i.sold { background: #fff; }
 
 .coach-lower { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
-.app.docked .coach-lower { grid-template-columns: minmax(0, 1fr); }
 .berth-detail header { gap: 8px; margin-bottom: 14px; }
 .occ-chart { position: relative; padding: 20px 6px 6px; margin: 0 18px 10px; }
 .occ-axis { position: relative; height: 16px; margin-bottom: 6px; }
@@ -316,7 +313,6 @@
 .pnr-form { display: flex; gap: 10px; align-items: flex-end; }
 .pnr-input { font-size: 1.2rem; letter-spacing: 0.14em; width: 190px; }
 .pnr-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 18px; align-items: start; margin-top: 10px; }
-.app.docked .pnr-grid { grid-template-columns: minmax(0, 1fr); }
 .why-list { list-style: none; padding: 0; margin: 0 0 6px; display: flex; flex-direction: column; gap: 8px; font-size: 0.88rem; }
 .wl-board header { justify-content: space-between; margin-bottom: 10px; }
 .lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

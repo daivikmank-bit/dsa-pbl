@@ -1,7 +1,7 @@
 # Demo day
 
-Eight minutes, then Q&A. Keep the DS Inspector open the whole time: every click shows
-the structure behind it. All data below comes from `data/demo_scenarios.json` (seed 42),
+Eight minutes, then Q&A. Keep **Developer** on so the screens show the structure behind
+each step. All data below comes from `data/demo_scenarios.json` (seed 42),
 so it is the same on every laptop after a reset.
 
 ## Start-up (before the panel arrives)
@@ -13,8 +13,7 @@ curl -X POST localhost:8000/demo/reset          # run again between rehearsals
 ```
 
 Wi-Fi off. Turn on **Projector** in the top bar (larger type, stronger contrast) and keep
-**Developer** on so the DS Inspector is docked on the right; drag its edge to resize, or ⤢ for
-fullscreen when you want the panel to read a structure. Open the tabs below in order.
+**Developer** on so the structure panels show inside each screen. Open the tabs below in order.
 
 ## Script: where booking breaks, and the fix
 
@@ -33,7 +32,7 @@ failure run on the same data, not IRCTC's code.
 | 2:30 | 3. Double-click on Pay | 2 tickets vs 1, same PNR | The session (hash table) remembers its PNR; confirm is idempotent |
 | 3:00 | 4. Cancelled berth runs empty | 0 vs 2 confirmed; 1,550 vs 645 berth-km empty. Click **PNR (Nikhil)**: still WL 1 | Segment-wise promotion skips a waiter who doesn't fit without losing their place; queue for general, max-heap for quotas |
 | 4:00 | 5. 72-year-old on an upper berth | Dadi: A1-6 SU vs A1-43 LB | Seniors first, from a min-heap of free lower berths |
-| 4:30 | 6. Family split across four bays | 4 bays vs 1; Inspector: **Play** the backtracking | Backtracking tries bays coach by coach and prunes on the first clash |
+| 4:30 | 6. Family split across four bays | 4 bays vs 1; open the Coach screen, press **Plan seats** and play the backtracking | Backtracking tries bays coach by coach and prunes on the first clash |
 | 5:15 | 7. Tatkal bots | 61% vs 10% bot share. Optional: open the Arena and press Start | Deque sliding window flags floods; circular-queue waiting room; event min-heap clock |
 | 6:15 | 8. One typo | 0 matches vs SBC | Trie prefix walk, then one-edit fuzzy search |
 | 6:45 | 9. No trains found | 0 options vs a two-change route | Ride graph; Dijkstra for fastest, BFS for fewest changes |
@@ -103,6 +102,6 @@ Talking point: SQLite's own indexes are B+ trees, the structure we built by hand
 - [ ] `POST /demo/reset` restores the starting state
 - [ ] Script rehearsed three times, under 8 minutes each
 - [ ] Backup recording copied to a USB drive
-- [ ] Browser zoom set; Inspector readable from the back
+- [ ] Browser zoom set; structure panels readable from the back
 - [ ] Complexity table printed (Complexity screen → **Print table**, or `docs/complexity_table.md`)
 - [ ] `python scripts/bench.py` re-run on the demo laptop so the charts show its own numbers

@@ -6,7 +6,6 @@ import type { InspectorPayload, InspectorStep } from '../api/types'
 import { useSettings } from '../app/Settings'
 import ArrayView from '../inspector/ArrayView'
 import { describe, toneOf } from '../inspector/highlight'
-import { useInspector } from '../inspector/InspectorContext'
 import { PlayerBar, usePlayer } from '../inspector/StructureCard'
 import TreeView from '../inspector/TreeView'
 
@@ -251,7 +250,6 @@ export default function Coach() {
   const [planSteps, setPlanSteps] = useState<InspectorStep[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { show } = useInspector()
   const pl = usePlayer(planSteps.length)
 
   useEffect(() => {
@@ -263,7 +261,6 @@ export default function Coach() {
         setView(r.result)
         const ps = (Array.isArray(r.inspector) ? r.inspector : [r.inspector]).filter(Boolean) as InspectorPayload[]
         setStructs(ps)
-        show(r.inspector)
         // open the berth that best shows segment reuse
         const occ = r.result.occupants ?? {}
         const reused = Object.entries(occ).sort((a, b) => b[1].length - a[1].length)[0]
@@ -299,7 +296,6 @@ export default function Coach() {
       setPlan(r.result)
       const ps = (Array.isArray(r.inspector) ? r.inspector : [r.inspector]).filter(Boolean) as InspectorPayload[]
       setPlanSteps(ps.find((p) => p.structure === 'backtracking')?.steps ?? [])
-      show(r.inspector)
       if (r.result.found && r.result.coach && r.result.coach !== coach) go({ coach: r.result.coach })
       window.setTimeout(() => pl.play(), 60)
     } catch (e) {

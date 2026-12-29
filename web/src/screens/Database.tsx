@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiGet, apiPost } from '../api/client'
-import type { InspectorPayload } from '../api/types'
-import { useInspector } from '../inspector/InspectorContext'
 
 // The database behind the structures: the SQLite file, its live event log, and one
 // run's RAC / waitlist read twice (from the queue + heap, and from the tables).
@@ -37,9 +35,8 @@ export default function Database() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [live, setLive] = useState(true)
-  const { show } = useInspector()
 
-  const refresh = useCallback(async (withInspector = false) => {
+  const refresh = useCallback(async () => {
     try {
       const q = new URLSearchParams(run).toString()
       const [s, e, w] = await Promise.all([
@@ -48,22 +45,21 @@ export default function Database() {
         apiGet<Waitlist>(`/db/waitlist?${q}`),
       ])
       setStatus(s.result); setEvents(e.result.events); setWl(w.result); setErr('')
-      if (withInspector && w.inspector) show(w.inspector as InspectorPayload | InspectorPayload[])
     } catch (x) {
       setErr(String((x as Error).message ?? x))
     }
-  }, [run, show])
+  }, [run])
 
-  useEffect(() => { refresh(true) }, [refresh])
+  useEffect(() => { refresh() }, [refresh])
   useEffect(() => {
     if (!live) return
-    const t = window.setInterval(() => refresh(false), 1500)
+    const t = window.setInterval(refresh, 1500)
     return () => window.clearInterval(t)
   }, [live, refresh])
 
   async function act(fn: () => Promise<unknown>) {
     setBusy(true)
-    try { await fn(); setCheck(null); await refresh(true) } catch (x) { setErr(String((x as Error).message ?? x)) } finally { setBusy(false) }
+    try { await fn(); setCheck(null); await refresh() } catch (x) { setErr(String((x as Error).message ?? x)) } finally { setBusy(false) }
   }
 
   const rac = wl?.memory.filter((r) => r.list === 'RAC') ?? []

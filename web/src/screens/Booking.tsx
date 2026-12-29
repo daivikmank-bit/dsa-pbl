@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { bookingApi, type Booking as BookingT, type Fare, type PassengerIn, type SessionState } from '../api/railfix'
 import type { InspectorPayload } from '../api/types'
 import { useSettings } from '../app/Settings'
-import { useInspector } from '../inspector/InspectorContext'
 import { PlayerBar, usePlayer } from '../inspector/StructureCard'
 import TreeView from '../inspector/TreeView'
 
@@ -139,7 +138,6 @@ export default function Booking() {
   const [paying, setPaying] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const { show } = useInspector()
   const { dev } = useSettings()
   const started = useRef(false)
 
@@ -157,7 +155,6 @@ export default function Booking() {
       const r = await bookingApi.start()
       const t = await bookingApi.step(r.result.id, 'train', choice)
       setSession(t.result)
-      show([...list(r.inspector), ...list(t.inspector)])
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -182,8 +179,7 @@ export default function Booking() {
         const f = await bookingApi.fare(session!.id)
         setFare(f.result)
         setFareTree(list(f.inspector).find((p) => p.structure === 'expression_tree') ?? null)
-        show([...list(r.inspector), ...list(f.inspector)])
-      } else show(r.inspector)
+      }
     })
 
   const back = () =>
@@ -192,7 +188,6 @@ export default function Booking() {
       const r = await bookingApi.back(session!.id)
       setSession(r.result)
       setPopped(top)
-      show(r.inspector)
     })
 
   const pay = () =>
@@ -202,7 +197,6 @@ export default function Booking() {
       const r = await bookingApi.confirm(session!.id)
       setTicket(r.result)
       setPaying(false)
-      show(r.inspector)
     }).finally(() => setPaying(false))
 
   const setP = (k: number, patch: Partial<PassengerIn>) => setPeople((ps) => ps.map((p, i) => (i === k ? { ...p, ...patch } : p)))

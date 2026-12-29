@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { edgeApi, type EdgeCase, type EdgeSide } from '../api/railfix'
-import { useInspector } from '../inspector/InspectorContext'
 
 function Side({ kind, side }: { kind: 'simple' | 'railfix'; side: EdgeSide }) {
   return (
@@ -66,7 +65,6 @@ export default function EdgeCases() {
   const [cases, setCases] = useState<EdgeCase[]>([])
   const [active, setActive] = useState<string | null>(null)
   const [err, setErr] = useState('')
-  const { show } = useInspector()
   useEffect(() => {
     edgeApi.list().then((r) => {
       setCases(r.result)
@@ -81,7 +79,6 @@ export default function EdgeCases() {
       const r = await edgeApi.run(id)
       setCases((cs) => cs.map((c) => (c.id === id ? r.result : c)))
       setActive(id)
-      show(r.inspector)
     } catch (e) {
       setErr(String((e as Error).message ?? e))
     }

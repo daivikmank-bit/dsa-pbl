@@ -4,7 +4,6 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { tatkalApi, type TatkalFrame, type TatkalParams, type TatkalResult } from '../api/railfix'
 import type { InspectorPayload } from '../api/types'
 import HeapView from '../inspector/HeapView'
-import { useInspector } from '../inspector/InspectorContext'
 
 const DEFAULTS: TatkalParams = { users: 10000, bots: 200, seats: 400, seed: 42, server_rps: 50 }
 type Mode = 'race' | 'fair'
@@ -167,7 +166,6 @@ export default function TatkalArena() {
   const [speed, setSpeed] = useState(1)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { show } = useInspector()
   const total = Math.max(0, ...Object.values(runs).map((r) => r!.frames.length))
 
   useEffect(() => {
@@ -195,7 +193,6 @@ export default function TatkalArena() {
       setRuns(out)
       setK(0)
       setPlaying(true)
-      show([...(out.fair?.inspector ?? []), ...(out.race?.inspector ?? [])])
     } catch (e) {
       setError((e as Error).message)
     } finally {

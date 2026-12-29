@@ -5,7 +5,6 @@ import { api, COACH_PREFIX, duration, type Availability, type Route, type RouteM
 import type { InspectorPayload } from '../api/types'
 import RailMap from '../components/RailMap'
 import { traceLayers } from '../inspector/graphTrace'
-import { useInspector } from '../inspector/InspectorContext'
 import { PlayerBar, usePlayer } from '../inspector/StructureCard'
 
 const SORTS = [['departure', 'Departure'], ['duration', 'Duration'], ['arrival', 'Arrival'], ['distance', 'Distance']] as const
@@ -79,7 +78,6 @@ function Connecting({ from, to }: { from: string; to: string }) {
   const [res, setRes] = useState<Partial<Record<RouteMode, ModeResult>>>({})
   const [mode, setMode] = useState<RouteMode>('fastest')
   const [error, setError] = useState('')
-  const { show } = useInspector()
 
   useEffect(() => {
     setError('')
@@ -90,8 +88,6 @@ function Connecting({ from, to }: { from: string; to: string }) {
     })))
       .then((rows) => {
         setRes(Object.fromEntries(rows))
-        const first = rows.find(([m]) => m === 'fastest')
-        if (first) show(first[1].all)
       })
       .catch((e) => setError(String(e.message)))
   }, [from, to]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -104,7 +100,7 @@ function Connecting({ from, to }: { from: string; to: string }) {
     ? { explored: ((cur?.trace?.snapshot as { visited?: string[] })?.visited ?? []), frontier: [], relax: null, path: finalPath, done: true }
     : traceLayers(steps, pl.upto, finalPath)
   const alternatives = MODES.filter(([m]) => m !== mode).map(([m]) => res[m]?.route?.path ?? []).filter((p) => p.length > 1)
-  const pick = (m: RouteMode) => { setMode(m); pl.reset(); const r = res[m]; if (r) show(r.all) }
+  const pick = (m: RouteMode) => { setMode(m); pl.reset() }
 
   const best = useMemo(() => {
     const rs = MODES.map(([m]) => res[m]?.route).filter(Boolean) as Route[]
@@ -187,7 +183,6 @@ export default function Results() {
   const [rows, setRows] = useState<TrainRow[] | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const { show } = useInspector()
 
   useEffect(() => {
     if (!from || !to || !date || tab !== 'direct') return
@@ -196,7 +191,6 @@ export default function Results() {
       .then((r) => {
         setRows(r.result.trains)
         setSel((s) => s ?? r.result.trains[0]?.train.number ?? null)
-        show(r.inspector)
       })
       .catch((e) => setError(String(e.message)))
   }, [from, to, date, sort, tab]) // eslint-disable-line react-hooks/exhaustive-deps

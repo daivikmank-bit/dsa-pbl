@@ -1,16 +1,9 @@
-/* App shell: navy top bar (a station departure board), content column, docked inspector. */
+/* App shell: navy top bar (a station departure board), content column. */
 
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--saffron); color: var(--navy); padding: 6px 10px; }
 .skip:focus { left: 8px; }
 
-.app { min-height: 100vh; display: flex; flex-direction: column; transition: padding-right 0.2s; }
-.app.docked { padding-right: var(--dock); }
-.app.railed { padding-right: 38px; }
-/* the top bar always spans the full window; the dock starts below it */
-.app.docked .topbar { margin-right: calc(-1 * var(--dock)); }
-.app.railed .topbar { margin-right: -38px; }
-body.resizing { cursor: col-resize; user-select: none; }
-body.resizing .app { transition: none; }
+.app { min-height: 100vh; display: flex; flex-direction: column; }
 
 .topbar {
   position: sticky; top: 0; z-index: 30;
@@ -76,8 +69,6 @@ body.resizing .app { transition: none; }
 :root[data-dev='on'] .dev-only { display: block; }
 
 @media (max-width: 1100px) {
-  .app.docked { padding-right: 0; }
-  .app.docked .topbar { margin-right: 0; }
   .topbar-tools .toggle span:last-child { display: none; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
 }
@@ -89,6 +80,5 @@ body.resizing .app { transition: none; }
 :root[data-presentation='on'] .screen { max-width: 1500px; }
 
 @media print {
-  .topbar, .footer, .dock, .no-print { display: none !important; }
-  .app.docked, .app.railed { padding-right: 0; }
+  .topbar, .footer, .no-print { display: none !important; }
 }

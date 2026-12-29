@@ -3,7 +3,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { api, type Suggestion } from '../api/railfix'
 import type { InspectorPayload, InspectorStep } from '../api/types'
 import { useSettings } from '../app/Settings'
-import { useInspector } from '../inspector/InspectorContext'
 
 interface Props {
   label: string
@@ -49,7 +48,6 @@ export default function StationInput({ label, value, onChange, autoFocus }: Prop
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const [trace, setTrace] = useState<InspectorPayload | null>(null)
-  const { show } = useInspector()
   const { dev } = useSettings()
   const timer = useRef<number | undefined>(undefined)
   const id = useId()
@@ -74,7 +72,6 @@ export default function StationInput({ label, value, onChange, autoFocus }: Prop
         setOpen(true)
         const p = Array.isArray(res.inspector) ? res.inspector[0] : res.inspector
         setTrace(p ?? null)
-        show(res.inspector)
       } catch {
         setOptions([])
       }

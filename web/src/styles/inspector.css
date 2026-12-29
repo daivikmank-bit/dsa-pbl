@@ -1,29 +1,6 @@
-/* DS Inspector dock and the structure renderers. One colour language everywhere:
+/* Structure renderers (used inside the screens). One colour language everywhere:
    blue inspected · amber comparison · green success · red rejected/backtrack · purple structural. */
 
-.dock {
-  position: fixed; top: var(--topbar); right: 0; bottom: 0; z-index: 25;
-  width: var(--dock); display: flex; flex-direction: column;
-  border-left: 1px solid var(--line-strong);
-  box-shadow: -12px 0 30px -18px rgba(0, 0, 0, 0.5);
-}
-.dock-closed { width: 38px; }
-.dock-rail {
-  flex: 1; width: 38px; border: 0; border-radius: 0; background: var(--navy-2); color: #c2cfe0;
-  writing-mode: vertical-rl; text-orientation: mixed; letter-spacing: 0.18em; font-size: 0.7rem; padding: 14px 0;
-  justify-content: flex-start; gap: 10px;
-}
-.dock-rail:hover:not(:disabled) { color: #fff; background: var(--navy-3); }
-.dock-full { left: 0; width: auto; top: var(--topbar); z-index: 40; }
-.dock-handle { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; }
-.dock-handle:hover, .dock-handle:focus-visible { background: color-mix(in srgb, var(--saffron) 50%, transparent); }
-
-.dock-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 8px 14px; border-bottom: 1px solid var(--line); }
-.dock-title { font-family: var(--font-head); font-weight: 800; font-size: 0.82rem; letter-spacing: 0.14em; text-transform: uppercase; color: #fff; }
-.dock-actions { display: flex; gap: 2px; }
-.dock-actions .btn-ghost { color: var(--text-2); }
-
-.legend-row { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 6px 14px; border-bottom: 1px solid var(--line); font-size: 0.68rem; color: var(--muted); }
 .legend { display: inline-flex; align-items: center; gap: 5px; }
 .legend i { width: 9px; height: 9px; border-radius: 2px; background: var(--t); }
 .tone-inspect { --t: var(--tone-inspect); }
@@ -31,14 +8,6 @@
 .tone-compare { --t: var(--tone-compare); }
 .tone-reject { --t: var(--tone-reject); }
 .tone-struct { --t: var(--tone-struct); }
-
-.dock-history { list-style: none; margin: 0; padding: 6px; max-height: 34%; overflow: auto; border-bottom: 1px solid var(--line); background: var(--navy-2); }
-.dock-history button { width: 100%; justify-content: flex-start; border: 0; background: transparent; color: var(--text-2); font-weight: 500; font-size: 0.8rem; min-height: 28px; text-align: left; }
-.dock-history button.on { background: var(--surface-2); color: #fff; box-shadow: inset 2px 0 var(--saffron); }
-
-.dock-body { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-.dock-body.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); align-content: start; }
-.dock-empty { color: var(--text-2); font-size: 0.9rem; padding: 12px 4px; }
 
 /* one structure */
 .icard { --t: var(--tone-inspect); --hot: var(--t); background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--t); border-radius: var(--r-1); padding: 10px 12px 12px; min-width: 0; }
@@ -156,7 +125,3 @@
 .map-key i.dot { width: 9px; height: 9px; border-radius: 50%; }
 .map-key i.dash { background: repeating-linear-gradient(90deg, var(--k) 0 4px, transparent 4px 7px); }
 
-@media (max-width: 1100px) {
-  .dock:not(.dock-closed) { width: 100% !important; left: 0; }
-  .dock-handle { display: none; }
-}

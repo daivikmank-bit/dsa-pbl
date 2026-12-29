@@ -97,19 +97,6 @@
 .eticket footer { display: flex; justify-content: space-between; align-items: center; border-top: 1px dashed var(--line-strong); padding-top: 8px; }
 .barcode { width: 140px; height: 28px; background: repeating-linear-gradient(90deg, var(--text) 0 2px, transparent 2px 4px, var(--text) 4px 5px, transparent 5px 8px); opacity: 0.8; }
 
-/* "How it's solved" card at the top of the DS Inspector */
-.xcard { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--saffron); border-radius: var(--r-1); padding: 10px 12px 12px; margin-bottom: 10px; }
-.xcard header .tiny { color: var(--saffron); font-weight: 800; letter-spacing: 0.1em; }
-.xcard h3 { margin: 2px 0 6px; font-size: 1rem; color: #fff; }
-.xcard p { margin: 8px 0; line-height: 1.5; font-size: 0.84rem; color: var(--text-2); }
-.xlabel { display: inline-block; font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; margin-right: 6px; padding: 1px 5px; border-radius: 2px; }
-.xlabel.bad { color: var(--tone-reject); border: 1px solid color-mix(in srgb, var(--tone-reject) 55%, transparent); }
-.xlabel.good { color: var(--emerald); border: 1px solid color-mix(in srgb, var(--emerald) 55%, transparent); }
-.xtable { width: 100%; border-collapse: collapse; font-size: 0.76rem; margin: 6px 0; }
-.xtable th { text-align: left; color: var(--muted); font-weight: 700; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 6px; border-bottom: 1px solid var(--line-strong); }
-.xtable td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text-2); }
-.xtable td b { color: var(--text); }
-.xtable td.mono { font-family: var(--font-mono); white-space: nowrap; color: var(--saffron); }
 
 /* ---------------------------------------------------------------- story mode: visual-first */
 .story-head .upper { letter-spacing: 0.08em; font-weight: 700; }
@@ -199,12 +186,6 @@
 .qcard.qskip { border-top-color: var(--line-strong); opacity: 0.8; }
 .qcard.ok .tiny { color: var(--emerald); font-weight: 700; }
 
-/* inspector: short explanation */
-.xshort { font-size: 0.92rem !important; color: var(--text) !important; font-weight: 600; }
-.xchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.xchip { display: inline-flex; gap: 6px; align-items: baseline; padding: 2px 8px; border: 1px solid var(--line-strong); border-radius: 3px; font-size: 0.74rem; }
-.xchip .mono { color: var(--saffron); font-size: 0.68rem; }
-.xmore summary { cursor: pointer; color: var(--muted); font-size: 0.75rem; margin-top: 4px; }
 .viz-bays { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
 .viz-bay { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 3px; min-width: 0; }
 .viz-coach { grid-template-columns: 30px minmax(0, 1fr); }

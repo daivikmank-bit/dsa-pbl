@@ -15,7 +15,7 @@ data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 | `scripts/` | `generate_seed.py` (seed 42; `--bookings` also writes bookings + demo scenarios), `bench.py`, `cli.py` |
 | `docs/`    | [Demo day script and checklist](docs/demo_day.md), [complexity table](docs/complexity_table.md), [benchmarks](docs/benchmarks.md) |
 | `tests/`   | pytest + hypothesis                                           |
-| `web/`     | React 18 + Vite + TypeScript UI (D3, Recharts, Framer Motion) with the docked DS Inspector |
+| `web/`     | React 18 + Vite + TypeScript UI (D3, Recharts, Framer Motion); structure panels inside each screen |
 
 ## Run
 
@@ -89,14 +89,14 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
   with the session stack, fare expression tree and berth hold; PNR queues that animate
   promotions and explain skips; Tatkal Arena replaying the backend's frames (tokens, deque
   limiter, circular queue, event min-heap, live charts, order fairness); Admin control room
-  with each panel's real structure inline. The Inspector docks on the right (resizable,
-  collapsible, fullscreen, history, step player with speed) and only appears in Developer
-  Mode. Projector and reduced-motion toggles in the top bar.
+  with each panel's real structure inline. Developer Mode shows or hides those in-screen
+  structure panels (the docked DS Inspector was removed). Projector and reduced-motion
+  toggles in the top bar.
 - [x] Story demo (`/story`, first tab): one family's journey from search to issued ticket in nine
   chapters, each hitting an edge case on the live backend (typo search, phantom availability, Back
   in the form, group split by someone else's unpaid hold, hold expiry, double-click on Pay,
-  segment-wise waitlist promotion, PNR lookup and day reports). The DS Inspector shows a
-  "How it's solved" card for each chapter above the real structures. Every step replays the
+  segment-wise waitlist promotion, PNR lookup and day reports). Each chapter's presenter
+  notes say how it is solved. Every step replays the
   story from a clean run (train 20601 on 2027-03-05), so Back/Next/Restart are deterministic.
   Engine: `engine/story.py`; API: `POST /story/{n}`; tests: `tests/engine/test_story.py`.
 - [ ] Still for people, not code: rehearse three times, record the backup video, print the

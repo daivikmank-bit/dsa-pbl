@@ -2,7 +2,6 @@ import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { adminApi, bookingApi, type Booking, type CancelResult, type PassengerOut, type WaitEntry } from '../api/railfix'
-import { useInspector } from '../inspector/InspectorContext'
 import { Ticket } from './Booking'
 
 type WL = { rac_limit: number; rac: WaitEntry[]; waitlist: WaitEntry[] }
@@ -53,7 +52,6 @@ export default function Pnr() {
   const [last, setLast] = useState<CancelResult | null>(null)
   const [samples, setSamples] = useState<{ pnr: string; status: string; train: string }[]>([])
   const [error, setError] = useState('')
-  const { show } = useInspector()
 
   useEffect(() => {
     adminApi.bookings('2027-01-14', '2027-01-16').then((r) => {
@@ -77,8 +75,7 @@ export default function Pnr() {
       .then(async (r) => {
         setB(r.result)
         setLast(null)
-        const wi = await loadWaitlist(r.result)
-        show([...(Array.isArray(r.inspector) ? r.inspector : r.inspector ? [r.inspector] : []), ...(Array.isArray(wi) ? wi : wi ? [wi] : [])])
+        await loadWaitlist(r.result)
       })
       .catch((e) => { setB(null); setWl(null); setError(e.message) })
   }, [pnr]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -90,7 +87,6 @@ export default function Pnr() {
       const r = await bookingApi.cancel(b.pnr, passengers)
       setLast(r.result)
       setB(r.result.booking)
-      show(r.inspector)
       await loadWaitlist(r.result.booking)
     } catch (e) {
       setError((e as Error).message)
