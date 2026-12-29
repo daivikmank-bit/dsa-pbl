@@ -1,11 +1,12 @@
 """BookingService: book, cancel, PNR status, and the step-by-step booking session.
 
-* pnrs:          HashTable PNR -> booking
-* by_date:       BPlusTree keyed (journey date, PNR) for date-range queries
-* daily_count:   FenwickTree, bookings per journey day
-* daily_revenue: FenwickTree, revenue per journey day (refunds are negative)
+* pnrs:          HashTable PNR -> booking (open addressing, double hashing)
+* by_date:       BST keyed (journey date, PNR) for date-range queries (in-order range walk)
+* daily_count:   DayTotals array, bookings per journey day
+* daily_revenue: DayTotals array, revenue per journey day (refunds are negative)
 * sessions:      HashTable session id -> BookingSession (a Stack of steps; Back pops)
-* hold_heap:     MinHeap of (expiry, session) for berths held at the review step
+* hold_heap:     priority queue (MinHeap) of (expiry, session) for berths held at review
+* messages:      MessageCenter: outbox queue -> per-PNR inbox queues (booking, cancel, promotion)
 
 Berths are held when the passenger reaches the review step, before payment, and
 released if they go Back or do not pay within HOLD_SECONDS. The earliest expiry is
@@ -21,28 +22,58 @@ structures above are rebuilt from those rows by ``restore`` at start-up.
 import datetime as dt
 import time
 
-from core.binary_heap import MinHeap
-from core.bplus_tree import BPlusTree
-from core.fenwick_tree import FenwickTree
+from core.binary_heap import MinHeap, heap_sort
+from core.bst import BST
 from core.hash_table import HashTable, make_pnr
-from core.sorting import merge_sort
+from core.messaging import MessageCenter
 from core.stack import Stack, StackEmpty
 from core.tracer import NULL_TRACER, Tracer
 from engine.catalog import parse_date
 from engine.inspector import payload
+from engine.inventory import SeatClash
 from engine.layouts import layout
 from engine.waitlist import QUOTAS
 
-DAY0 = dt.date(2026, 12, 1)   # first day the Fenwick trees cover
+DAY0 = dt.date(2026, 12, 1)   # first day the per-day totals cover
 WINDOW_DAYS = 400
 CANCEL_CHARGE = {"SL": 60, "3A": 180, "2A": 200, "1A": 240, "CC": 90}
 GENDERS = ("M", "F", "O")
 STEP_ORDER = ("train", "passengers", "review")
 HOLD_SECONDS = 600
+NOTIFY = ("BOOK", "CANCEL", "PROMOTE")   # events that also send the passenger a message
 
 
 class BookingError(ValueError):
     pass
+
+
+class DayTotals:
+    """One number per journey day in a plain array: update O(1), range_sum O(days)."""
+
+    def __init__(self, n):
+        self.n = n
+        self.a = [0] * n
+
+    def build(self, values):
+        for i in range(self.n):
+            self.a[i] = values[i]
+
+    def update(self, i, delta):
+        self.a[i] += delta
+
+    def value(self, i):
+        return self.a[i]
+
+    def range_sum(self, i, j):
+        total = 0
+        for k in range(i, j + 1):
+            total += self.a[k]
+        return total
+
+    def snapshot(self, lo=0, hi=None):
+        hi = self.n - 1 if hi is None else hi
+        return {"type": "array", "items": [f"{DAY0 + dt.timedelta(days=k):%d %b}: {self.a[k]}"
+                                           for k in range(lo, hi + 1) if self.a[k]][:60]}
 
 
 class BookingSession:
@@ -75,9 +106,10 @@ class BookingService:
         self.fare_service = fare
         self.waitlist = waitlist
         self.pnrs = HashTable()
-        self.by_date = BPlusTree(order=4)
-        self.daily_count = FenwickTree(WINDOW_DAYS)
-        self.daily_revenue = FenwickTree(WINDOW_DAYS)
+        self.by_date = BST()
+        self.daily_count = DayTotals(WINDOW_DAYS)
+        self.daily_revenue = DayTotals(WINDOW_DAYS)
+        self.messages = MessageCenter()
         self.sessions = HashTable()
         self._pnr_counter = HashTable()
         self._session_counter = 0
@@ -95,11 +127,14 @@ class BookingService:
             self._dirty.append(pnr)
 
     def _log(self, kind, pnr, detail):
+        if pnr is not None and kind in NOTIFY:
+            self.messages.send(pnr, kind, detail, at=dt.datetime.now().isoformat(timespec="seconds"))
         if self.journal is not None:
             self._events.append((kind, pnr, detail))
 
     def _flush(self):
-        """Write every touched booking and the events, in one transaction."""
+        """Deliver queued messages; write every touched booking and the events, in one transaction."""
+        self.messages.deliver()
         if self.journal is None or not (self._dirty or self._events):
             return
         rows = [self.db_record(self.pnrs.get(pnr)) for pnr in self._dirty if pnr in self.pnrs]
@@ -222,9 +257,9 @@ class BookingService:
         inspectors = [self.inventory.inspector(number, start, cls, operation="range_add (+1 per berth)",
                                                complexity="O(log n)")] + inspectors + [
             payload("hash_table", "put(PNR)", "O(1) average", self.pnrs.snapshot(focus_key=pnr), t),
-            payload("bplus_tree", "insert (date, PNR)", "O(log n)", self.by_date.snapshot()),
-            payload("fenwick_tree", f"update(day {day}, +{booking['total_fare']})", "O(log n)",
-                    self.daily_revenue.snapshot()),
+            payload("bst", "insert (date, PNR)", "O(h), h ~ log n", self.by_date.snapshot(max_nodes=63)),
+            payload("array", f"revenue[day {day}] += {booking['total_fare']}", "O(1)",
+                    self.daily_revenue.snapshot(day, day)),
         ]
         return self.view(booking), inspectors
 
@@ -275,6 +310,19 @@ class BookingService:
         if b is None:
             raise KeyError(f"PNR {pnr} not found")
         return b
+
+    def inbox(self, pnr):
+        """The PNR's messages (oldest first) and the messaging queues behind them."""
+        self.get(pnr)
+        msgs = [dict(m) for m in self.messages.inbox(pnr)]  # copies: show "read" as it was before this view
+        unread = self.messages.unread(pnr)
+        snap = self.messages.snapshot(pnr)
+        self.messages.mark_read(pnr)
+        return {"pnr": str(pnr), "messages": msgs, "unread": unread}, [
+            payload("circular_queue", f"inbox of {pnr} (bounded queue, oldest dropped first)", "O(1) enqueue/dequeue",
+                    snap["inbox"] or {"type": "list", "nodes": [], "head": None, "tail": None}),
+            payload("circular_queue", "outbox: messages waiting to be delivered", "O(1) enqueue/dequeue",
+                    snap["outbox"])]
 
     def status(self, pnr):
         t = Tracer()
@@ -358,7 +406,7 @@ class BookingService:
     def export(self):
         """Every booking in creation order, in the compact form restore() reads."""
         rows = [self.pnrs.get(k) for k in self.pnrs.keys()]
-        return [self.record(b) for b in merge_sort(rows, key=lambda b: b["created"])]
+        return [self.record(b) for b in heap_sort(rows, key=lambda b: b["created"])]
 
     def record(self, b):
         """One booking in the compact saved form. Waiting passengers carry their queue
@@ -388,8 +436,7 @@ class BookingService:
         O(w log w)), so the RAC queue, quota heap and general queue come back exactly
         as they were, including quota promotions that jumped ahead of earlier arrivals.
         Records without seq (older files) keep their order in the file.
-        Per-day totals are summed into arrays and the Fenwick trees are built
-        in O(n). Much faster than replaying book() for 3,000 bookings.
+        Per-day totals are summed into the day arrays in O(n). Much faster than replaying book() for 3,000 bookings.
         """
         counts = [0] * WINDOW_DAYS
         revenue = [0] * WINDOW_DAYS
@@ -438,7 +485,7 @@ class BookingService:
             if not all(q["status"] == "CAN" for q in booking["passengers"]):
                 counts[day] += 1
             revenue[day] += booking["total_fare"] - booking["refunded"]
-        for _, booking, q, entry in merge_sort(waiting, key=lambda w: w[0]):
+        for _, booking, q, entry in heap_sort(waiting, key=lambda w: w[0]):
             self.waitlist.put_back(booking["train"], booking["start_date"], booking["class"], entry, q["status"])
         for _, booking, q, _ in waiting:
             q["booked_as"] = self._label(booking, q)
@@ -453,7 +500,7 @@ class BookingService:
         rows = self.by_date.range_query((parse_date(d1).isoformat(),), (parse_date(d2).isoformat(), "~"))
         self.by_date.tracer = NULL_TRACER
         out = [self.view(self.get(pnr)) for _, pnr in rows]
-        return out, payload("bplus_tree", "range_query (leaf scan)", "O(log n + k)", self.by_date.snapshot(), t)
+        return out, payload("bst", "range (date, PNR) in-order walk", "O(h + k)", self.by_date.snapshot(max_nodes=63), t)
 
     # sessions (booking flow with Back) ---------------------------------------
     def start_session(self):
@@ -493,6 +540,7 @@ class BookingService:
             data = dict(data)
             data["passengers"] = self._check_passengers(data.get("passengers", []), st["class"],
                                                         data.get("quota", "GN"))
+            data["seat_preview"] = self._preview(st, data)
         elif kind == "review":
             data = {"fare": self.session_fare(sid)[0], "hold": self._hold(s)}
             extra.append(self.hold_inspector(f"push hold for {sid}"))
@@ -522,16 +570,46 @@ class BookingService:
         return s.state(), payload("stack", "pop (Back)", "O(1)", s.steps.snapshot(), t)
 
     # holds -------------------------------------------------------------------
-    def _hold(self, s):
-        """Seat the passengers now, before payment; the berths are theirs for HOLD_SECONDS."""
-        st = s.state()
-        tr, ps = st["train"], st["passengers"]
+    def _allocate(self, tr, ps):
+        """Pick and hold berths for the passengers (memory only). Returns (train, start, i, j, placed)."""
         train = self.catalog.train(tr["train"])
         i, j = train.stretch(tr["from"], tr["to"])
         start = train.start_date_for(i, parse_date(tr["date"]))
         chosen = self._parse_berths(tr["class"], ps["berths"]) if ps.get("berths") else None
         placed, _ = self.allocation.allocate(train.number, start, tr["class"], i, j, ps["passengers"],
                                              bool(ps.get("together")), chosen)
+        return train, start, i, j, placed
+
+    def _preview(self, tr, ps):
+        """Dry run at the passengers step: the berths the hold would take right now, released at once.
+
+        Safe because the API serves one request at a time; allocation is deterministic, so the
+        hold at the review step takes the same berths unless someone books in between.
+        """
+        try:
+            train, start, i, j, placed = self._allocate(tr, ps)
+        except SeatClash as e:          # e.g. a berth picked on the coach screen was just taken
+            return {"held": [], "waiting": len(ps["passengers"]), "error": str(e)}
+        for b in placed:
+            if b is not None:
+                self.inventory.release(train.number, start, tr["class"], i, j, b["coach_index"], b["berth"])
+        return self._seat_view(tr["class"], placed, ps)
+
+    def _seat_view(self, cls, berths, ps):
+        got = [b for b in berths if b is not None]
+        view = {"held": [f"{b['coach']}-{b['berth']} {b['type']}" for b in got], "waiting": len(berths) - len(got)}
+        if ps.get("together") and len(berths) > 1:
+            # told before payment: did the group get one bay, or will it be split?
+            lay = layout(cls)
+            bays = len({(b["coach_index"], lay.bay_of(b["berth"])) for b in got})
+            view["together"] = {"bays": bays, "same_bay": bays == 1 and not view["waiting"]}
+        return view
+
+    def _hold(self, s):
+        """Seat the passengers now, before payment; the berths are theirs for HOLD_SECONDS."""
+        st = s.state()
+        tr, ps = st["train"], st["passengers"]
+        train, start, i, j, placed = self._allocate(tr, ps)
         s.expired = False
         if all(b is None for b in placed):     # nothing to hold: they will be waitlisted, not charged yet
             s.hold = None
@@ -547,9 +625,9 @@ class BookingService:
         h = s.hold
         if h is None:
             return None
-        held = [f"{b['coach']}-{b['berth']} {b['type']}" for b in h["berths"] if b is not None]
-        return {"held": held, "waiting": sum(1 for b in h["berths"] if b is None),
-                "seconds_left": max(0, round(h["expires"] - self.clock()))}
+        view = self._seat_view(h["class"], h["berths"], s.state().get("passengers") or {})
+        view["seconds_left"] = max(0, round(h["expires"] - self.clock()))
+        return view
 
     def _release_hold(self, s, promote=True):
         h = s.hold
@@ -660,7 +738,7 @@ class BookingService:
     def occupants(self, number, start_date, cls, coach_index):
         """Who holds each berth of one coach on one run: {berth: [{pnr, name, from, to, i, j}]}.
 
-        B+ tree range scan over the run's journey dates (a run spans at most 3 days),
+        BST in-order range walk over the run's journey dates (a run spans at most 3 days),
         then a filter on train, run and class. O(log n + k).
         """
         number = str(number)

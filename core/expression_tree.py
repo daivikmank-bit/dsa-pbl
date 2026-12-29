@@ -4,6 +4,9 @@
 2. to_postfix(tokens)  (shunting-yard, operator stack)  -> ["min_fare", "km", "rate", "*", "max", ...]
 3. ExpressionTree.from_postfix(postfix)  (operand stack builds the tree)
 4. tree.evaluate(env)  (post-order recursion) and tree.breakdown(env)
+5. tree.to_prefix()  (pre-order) and evaluate_prefix(prefix, env): scan the
+   prefix form right to left with an operand stack; each operator pops its
+   arguments. The fare panel checks both evaluations give the same total.
 
 Operators: + - * / ^ (^ is right-associative), unary minus, parentheses,
 and functions max(a, b), min(a, b), round(a), ceil(a).
@@ -14,6 +17,8 @@ and functions max(a, b), min(a, b), round(a), ceil(a).
 | to_postfix           | O(n) | O(n)  |
 | from_postfix         | O(n) | O(n)  |
 | evaluate / to_infix  | O(n) | O(h)  |
+| to_prefix            | O(n) | O(n)  |
+| evaluate_prefix      | O(n) | O(n)  |
 """
 
 import math
@@ -84,6 +89,65 @@ def tokenize(text):
             raise FormulaError(f"unexpected character {ch!r}")
         prev = tokens[-1]
     return tokens
+
+
+def apply_op(tok, a):
+    """Apply one operator or function to its evaluated arguments."""
+    if tok == "+":
+        return a[0] + a[1]
+    if tok == "-":
+        return a[0] - a[1]
+    if tok == "*":
+        return a[0] * a[1]
+    if tok == "/":
+        if a[1] == 0:
+            raise FormulaError("division by zero")
+        return a[0] / a[1]
+    if tok == "^":
+        return a[0] ** a[1]
+    if tok == "neg":
+        return -a[0]
+    if tok == "max":
+        return a[0] if a[0] >= a[1] else a[1]
+    if tok == "min":
+        return a[0] if a[0] <= a[1] else a[1]
+    if tok == "round":
+        return math.floor(a[0] + 0.5)
+    if tok == "ceil":
+        return math.ceil(a[0])
+    raise FormulaError(f"unknown operator {tok!r}")
+
+
+def evaluate_prefix(prefix, env, tracer=None):
+    """Evaluate a prefix (Polish) token list with an operand stack. O(n).
+
+    Scan right to left: an operand is pushed; an operator pops its arguments
+    (the first popped is its first argument) and pushes the result.
+    """
+    t = tracer_or_null(tracer)
+    st = Stack()
+    for k in range(len(prefix) - 1, -1, -1):
+        tok = prefix[k]
+        if tok in OPERATORS or tok in FUNCTIONS:
+            n_args = arity(tok)
+            try:
+                args = [st.pop() for _ in range(n_args)]
+            except StackEmpty:
+                raise FormulaError(f"{tok!r} is missing an operand")
+            v = apply_op(tok, args)
+            t.step("apply", token=tok, args=args, value=v, depth=len(st))
+        else:
+            if _is_number(tok):
+                v = float(tok)
+            elif tok in env:
+                v = env[tok]
+            else:
+                raise FormulaError(f"no value for {tok!r}")
+            t.step("push", token=tok, value=v, depth=len(st))
+        st.push(v)
+    if len(st) != 1:
+        raise FormulaError("prefix expression does not reduce to one value")
+    return st.pop()
 
 
 def _is_number(tok):
@@ -205,34 +269,21 @@ class ExpressionTree:
                     raise FormulaError(f"no value for {tok!r}")
                 v = env[tok]
         else:
-            a = [self._eval(c, env) for c in n.children]
-            if tok == "+":
-                v = a[0] + a[1]
-            elif tok == "-":
-                v = a[0] - a[1]
-            elif tok == "*":
-                v = a[0] * a[1]
-            elif tok == "/":
-                if a[1] == 0:
-                    raise FormulaError("division by zero")
-                v = a[0] / a[1]
-            elif tok == "^":
-                v = a[0] ** a[1]
-            elif tok == "neg":
-                v = -a[0]
-            elif tok == "max":
-                v = a[0] if a[0] >= a[1] else a[1]
-            elif tok == "min":
-                v = a[0] if a[0] <= a[1] else a[1]
-            elif tok == "round":
-                v = math.floor(a[0] + 0.5)
-            elif tok == "ceil":
-                v = math.ceil(a[0])
-            else:
-                raise FormulaError(f"unknown operator {tok!r}")
+            v = apply_op(tok, [self._eval(c, env) for c in n.children])
         n.value = v
         self.tracer.step("eval", node=n.id, token=tok, value=v)
         return v
+
+    def to_prefix(self):
+        """Pre-order walk (explicit stack): operator first, then its arguments. O(n)."""
+        out, st = [], Stack()
+        st.push(self.root)
+        while not st.is_empty():
+            n = st.pop()
+            out.append(n.token)
+            for k in range(len(n.children) - 1, -1, -1):
+                st.push(n.children[k])
+        return out
 
     def to_infix(self, node=None):
         """Infix with only the brackets precedence needs."""

@@ -1,22 +1,23 @@
 """AdminService: platforms, zones, track blocks, the train index, reports, undo.
 
-* platforms:  per station, one IntervalTree per platform of [arrive, leave) minutes
-              of the day; a train goes on the least busy platform with no clash
-* zones:      NaryTree  Indian Railways -> zone -> division -> station
+* platforms:  per station, one BST per platform of [arrive, leave) minute slots of
+              the day; slots on a platform never overlap, so a clash check is the
+              floor neighbour plus a key range (O(h + k)); a train goes on the least
+              busy platform with no clash
+* zones:      BinaryTree (left child = first child, right = next sibling)
+              Indian Railways -> zone -> division -> station
 * block track: recursive DFS over the track graph with the blocked edges removed
               finds stations cut off from the main network
-* train index: catalog AVLTree plus a plain BST built in the same (sorted) order,
-              to show why balancing matters
-* reports:    FenwickTree per-day bookings and revenue; B+ tree date range
+* train index: catalog BST built balanced (middle key first) plus a plain BST fed the
+              same keys in sorted order, to show why the build order matters
+* reports:    per-day booking and revenue arrays; BST date range
 * undo:       a Stack of (description, undo function) for every admin change
 """
 
-from core.avl_tree import AVLTree
+from core.binary_tree import BinaryTree
 from core.bst import BST
 from core.graph_algos import blocked_set, dfs_components
 from core.hash_table import HashTable
-from core.interval_tree import IntervalTree
-from core.nary_tree import NaryTree
 from core.stack import Stack, StackEmpty
 from core.tracer import NULL_TRACER, Tracer
 from engine.booking import DAY0, BookingError
@@ -45,6 +46,70 @@ def _pieces(lo, hi):
     return [(lo, DAY), (0, hi - DAY)]
 
 
+class PlatformSlots:
+    """One platform's occupied [lo, hi) minute slots in a BST keyed (lo, hi, n).
+
+    Slots on a platform never overlap, so the only slots that can clash with
+    [lo, hi) are the one starting just before lo (floor) and those starting
+    inside [lo, hi) (a key range). O(h + k).
+    """
+
+    def __init__(self):
+        self.tree = BST()
+        self._n = 0
+
+    @property
+    def tracer(self):
+        return self.tree.tracer
+
+    @tracer.setter
+    def tracer(self, t):
+        self.tree.tracer = t
+
+    def insert(self, lo, hi, item=None):
+        self._n += 1
+        key = (lo, hi, self._n)
+        self.tree.insert(key, item)
+        return key
+
+    def delete(self, handle):
+        self.tree.delete(handle)
+
+    def overlaps(self, lo, hi):
+        out = []
+        before = self.tree.floor((lo, -1, -1))
+        if before is not None and before[0][1] > lo:
+            out.append((before[0][0], before[0][1], before[1]))
+        for (a, b, _), item in self.tree.range((lo, -1, -1), (hi - 1, DAY * 2, 1 << 30)):
+            if a < hi and b > lo:
+                out.append((a, b, item))
+        return out
+
+    def any_overlap(self, lo, hi):
+        found = self.overlaps(lo, hi)
+        return found[0] if found else None
+
+    def items(self):
+        return [(a, b, item) for (a, b, _), item in self.tree.inorder()]
+
+    def __len__(self):
+        return len(self.tree)
+
+    def check_invariants(self):
+        """BST order holds and no two slots overlap."""
+        self.tree.check_invariants()
+        slots = self.items()
+        for (a1, b1, _), (a2, b2, _) in zip(slots, slots[1:]):
+            if a2 < b1:
+                raise AssertionError(f"slots {a1}-{b1} and {a2}-{b2} overlap")
+        return True
+
+    def snapshot(self):
+        s = self.tree.snapshot(max_nodes=63)
+        s["note"] = "keys are (from minute, to minute, n)"
+        return s
+
+
 class AdminService:
     def __init__(self, catalog, search, booking):
         self.catalog = catalog
@@ -60,7 +125,7 @@ class AdminService:
 
     # zones -------------------------------------------------------------------
     def _build_zones(self):
-        z = NaryTree("IR", "Indian Railways")
+        z = BinaryTree("IR", "Indian Railways")
         zone_nodes = HashTable()
         div_nodes = HashTable()
         for code, name in self.catalog.zones.items():
@@ -82,14 +147,21 @@ class AdminService:
         snap = self.zones.snapshot(max_depth=3)
         counts = [{"zone": n.id, "name": n.label, "stations": len(self.zones.leaves_under(n.id))}
                   for n in self.zones.root.children()]
-        return {"tree": snap["root"], "zones": counts, "path": path}, payload(
-            "nary_tree", f"path_to({focus})" if focus else "preorder", "O(n)", snap, t)
+        return {"tree": snap["root"], "zones": counts, "path": path,
+                "traversals": {"preorder": self.zones.binary_preorder()[:12],
+                               "inorder": self.zones.binary_inorder()[:12],
+                               "postorder": self.zones.binary_postorder()[:12],
+                               "levelorder": self.zones.binary_levelorder()[:12]},
+                "binary_height": self.zones.binary_height(), "leaves": self.zones.count_leaves(),
+                "nodes": len(self.zones)}, payload(
+            "binary_tree", f"path_to({focus})" if focus else "left child = first child, right = next sibling",
+            "O(n)", self.zones.binary_snapshot(), t)
 
     # platforms ---------------------------------------------------------------
     def _build_platforms(self):
-        self.platforms = HashTable()  # station -> list of IntervalTree, one per platform
+        self.platforms = HashTable()  # station -> list of PlatformSlots (a BST each), one per platform
         for s in self.catalog.station_list:
-            self.platforms.put(s["code"], [IntervalTree() for _ in range(s["platforms"])])
+            self.platforms.put(s["code"], [PlatformSlots() for _ in range(s["platforms"])])
         self.unplaced = []
         for train in self.catalog.all_trains():
             self._place_train(train)
@@ -138,7 +210,7 @@ class AdminService:
                  **(item or {})} for lo, hi, item in tree.items()]})
         busiest = max(range(len(trees)), key=lambda p: len(trees[p]))
         return {"station": station, "name": s["name"], "platforms": out}, payload(
-            "interval_tree", f"platform {busiest + 1} (augmented with max end)", "O(log n + k) overlap query",
+            "bst", f"platform {busiest + 1}: slots keyed by start minute", "O(h + k) clash check",
             trees[busiest].snapshot())
 
     def assign_platform(self, station, platform, train, start, end):
@@ -159,7 +231,7 @@ class AdminService:
         for a, b in pieces:
             clashes += tree.overlaps(a, b)
         tree.tracer = NULL_TRACER
-        insp = payload("interval_tree", "overlaps(start, end)", "O(log n + k)", tree.snapshot(), t)
+        insp = payload("bst", "clash check: floor + range", "O(h + k)", tree.snapshot(), t)
         if clashes:
             names = ", ".join(f"{c[2]['train']} ({hhmm(c[0])}–{hhmm(c[1])})" for c in clashes)
             return {"ok": False, "clashes": [dict(c[2], **{"from": c[0], "to": c[1]}) for c in clashes],
@@ -173,7 +245,7 @@ class AdminService:
 
         self._push_undo(f"platform {platform} at {station} for {train}", undo)
         return {"ok": True, "station": station, "platform": platform, "train": str(train),
-                "from": start, "to": end}, payload("interval_tree", "insert", "O(log n)", tree.snapshot(), t)
+                "from": start, "to": end}, payload("bst", "insert slot", "O(h)", tree.snapshot(), t)
 
     # track blocks ------------------------------------------------------------
     def block_track(self, a, b):
@@ -227,8 +299,8 @@ class AdminService:
             raise BookingError(f"type must be one of {list(TYPE_SPEED)}")
         raw = self._build_raw(number, name, ttype, route, departs, runs_on or DAYS)
         train = Train(raw)
-        t_avl, t_bst = Tracer(), Tracer()
-        self.catalog.trains.tracer = t_avl
+        t_idx, t_bst = Tracer(), Tracer()
+        self.catalog.trains.tracer = t_idx
         self.catalog.trains.insert(number, train)
         self.catalog.trains.tracer = NULL_TRACER
         self.bst.tracer = t_bst
@@ -236,7 +308,7 @@ class AdminService:
         self.bst.tracer = NULL_TRACER
         handles = self._place_train(train)
         self.search.ride_graph = self.search._build_ride_graph()
-        avl_c, bst_c = t_avl.counters, t_bst.counters
+        idx_c, bst_c = t_idx.counters, t_bst.counters
 
         def undo():
             self.catalog.trains.delete(number)
@@ -247,11 +319,11 @@ class AdminService:
 
         self._push_undo(f"add train {number}", undo)
         result = {"train": train.summary(), "stops": train.stops,
-                  "avl": {"height": self.catalog.trains.height(), "comparisons": avl_c.get("comparisons", 0),
-                          "rotations": avl_c.get("rotations", 0)},
+                  "balanced": {"height": self.catalog.trains.height(), "comparisons": idx_c.get("comparisons", 0)},
                   "bst": {"height": self.bst.height(), "comparisons": bst_c.get("comparisons", 0)}}
-        return result, [payload("avl_tree", f"insert {number}", "O(log n)", self.catalog.trains.snapshot(), t_avl),
-                        payload("bst", f"insert {number} (unbalanced)", "O(h), h up to n", self.bst.snapshot(), t_bst)]
+        return result, [payload("bst", f"insert {number} into the balanced-built index", "O(h), h ~ log n",
+                                self.catalog.trains.snapshot(), t_idx),
+                        payload("bst", f"insert {number} (sorted-order BST)", "O(h), h up to n", self.bst.snapshot(), t_bst)]
 
     def _build_raw(self, number, name, ttype, route, departs, runs_on):
         codes = [c.upper() for c in route]
@@ -282,23 +354,22 @@ class AdminService:
                 "classes": TYPE_CLASSES[ttype], "runs_on": runs_on, "stops": stops}
 
     def train_index(self):
-        return {"avl_height": self.catalog.trains.height(), "bst_height": self.bst.height(),
+        return {"balanced_height": self.catalog.trains.height(), "bst_height": self.bst.height(),
                 "trains": len(self.catalog.trains)}, [
-            payload("avl_tree", "train-number index", "O(log n)", self.catalog.trains.snapshot()),
+            payload("bst", "train-number index (built middle key first)", "O(log n)", self.catalog.trains.snapshot()),
             payload("bst", "same keys, inserted in sorted order", "O(n) when skewed", self.bst.snapshot())]
 
     @staticmethod
     def compare_trees(n=1000):
-        """Insert 1..n in sorted order into a BST and an AVL tree."""
+        """Keys 0..n-1 into a BST two ways: in sorted order, and middle key first (build_balanced)."""
         if not 1 <= n <= 2_000:  # a skewed BST costs n^2 / 2 comparisons
             raise BookingError("n must be 1–2000")
         ta, tb = Tracer(enabled=True, max_steps=0), Tracer(enabled=True, max_steps=0)
-        avl, bst = AVLTree(tracer=ta), BST(tracer=tb)
+        balanced = BST.build_balanced([(k, None) for k in range(n)], tracer=ta)
+        bst = BST(tracer=tb)
         for k in range(n):
-            avl.insert(k)
             bst.insert(k)
-        return {"n": n, "avl": {"height": avl.height(), "comparisons": ta.counters.get("comparisons", 0),
-                                "rotations": ta.counters.get("rotations", 0)},
+        return {"n": n, "balanced": {"height": balanced.height(), "comparisons": ta.counters.get("comparisons", 0)},
                 "bst": {"height": bst.height(), "comparisons": tb.counters.get("comparisons", 0)}}
 
     # reports -----------------------------------------------------------------
@@ -307,10 +378,7 @@ class AdminService:
         i, j = b._day_index(d1), b._day_index(d2)
         if j < i:
             raise BookingError("end date is before start date")
-        t = Tracer()
-        b.daily_revenue.tracer = t
         total = b.daily_revenue.range_sum(i, j)
-        b.daily_revenue.tracer = NULL_TRACER
         days = []
         for k in range(i, j + 1):
             day = parse_date(DAY0).toordinal() + k
@@ -318,8 +386,8 @@ class AdminService:
                          "revenue": b.daily_revenue.value(k)})
         return {"from": str(parse_date(d1)), "to": str(parse_date(d2)), "days": days, "total_revenue": total,
                 "total_bookings": b.daily_count.range_sum(i, j)}, payload(
-            "fenwick_tree", f"range_sum(day {i}, day {j})", "O(log n)",
-            b.daily_revenue.snapshot(), t)
+            "array", f"sum revenue[day {i} .. day {j}]", "O(days)",
+            b.daily_revenue.snapshot(i, j))
 
     def bookings(self, d1, d2):
         rows, insp = self.booking.bookings_between(d1, d2)

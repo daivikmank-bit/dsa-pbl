@@ -39,8 +39,8 @@ def test_restore_after_cancel_keeps_quota_promotion_and_cancellation():
     assert waiting_ids(again)[0] == ["7120115051/1"]
     assert [p["status"] for p in again.booking.get(CANCEL_PNR)["passengers"]] == ["CAN"]
     assert again.booking.export() == rf.booking.export()
-    assert again.booking.daily_revenue.prefix_sum(399) == rf.booking.daily_revenue.prefix_sum(399)
-    assert again.booking.daily_count.prefix_sum(399) == rf.booking.daily_count.prefix_sum(399)
+    assert again.booking.daily_revenue.range_sum(0, 399) == rf.booking.daily_revenue.range_sum(0, 399)
+    assert again.booking.daily_count.range_sum(0, 399) == rf.booking.daily_count.range_sum(0, 399)
 
 
 def test_database_survives_restart(tmp_path):
@@ -140,3 +140,16 @@ def test_older_records_without_seq_still_load():
     again = RailFix()
     again.booking.restore(records)
     assert all_waiting(again) == all_waiting(rf)
+
+
+def test_messages_follow_bookings_and_survive_restart(tmp_path):
+    db = tmp_path / "r.db"
+    rf = RailFix(load_bookings=True, db_path=db)
+    rf.booking.cancel(CANCEL_PNR)
+    (box, _) = rf.booking.inbox("7120115051")
+    assert [m["kind"] for m in box["messages"]] == ["PROMOTE"] and box["unread"] == 1
+    assert "WL -> RAC" in box["messages"][0]["text"]
+    assert [m["kind"] for m in rf.booking.inbox(CANCEL_PNR)[0]["messages"]] == ["CANCEL"]
+    rf.store.close()
+    back = RailFix(load_bookings=True, db_path=db)
+    assert [m["kind"] for m in back.booking.inbox("7120115051")[0]["messages"]] == ["PROMOTE"]

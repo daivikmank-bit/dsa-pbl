@@ -3,7 +3,8 @@
 The heap is a complete binary tree stored in an array:
 parent(i) = (i - 1) // 2, children 2i + 1 and 2i + 2.
 A ``key`` function maps items to priorities, so the same heap orders berths,
-quota waitlist entries, Dijkstra frontier nodes or simulation events.
+quota waitlist entries, held berths by expiry or simulation events.
+``heap_sort`` (heapify, then pop n times) is RailFix's only sort.
 
 | Method                  | Time      |
 | ----------------------- | --------- |
@@ -13,6 +14,7 @@ quota waitlist entries, Dijkstra frontier nodes or simulation events.
 | decrease_key(i, item)   | O(log n)  |  (moves item i toward the top)
 | remove_at(i)            | O(log n)  |
 | heapify(items)          | O(n)      |  (bottom-up, Floyd's method)
+| heap_sort(items, key)   | O(n log n)|  stable: ties keep their input order
 Space: O(n).
 """
 
@@ -213,3 +215,21 @@ def _s(v):
     if isinstance(v, tuple):
         return [_s(x) for x in v]
     return str(v)
+
+
+def heap_sort(items, key=None, reverse=False, tracer=None):
+    """Return a new list sorted by key: heapify, then pop every item. O(n log n).
+
+    Stable: each item is paired with its input position, so equal keys come out
+    in the order they went in (also when reverse=True).
+    """
+    key = key or (lambda x: x)
+    if reverse:
+        h = MaxHeap(key=lambda e: (e[0], -e[1]), tracer=tracer)
+    else:
+        h = MinHeap(key=lambda e: (e[0], e[1]), tracer=tracer)
+    h.heapify([(key(x), i, x) for i, x in enumerate(items)])
+    out = []
+    while not h.is_empty():
+        out.append(h.pop()[2])
+    return out

@@ -48,7 +48,7 @@ def test_frames_and_inspectors(runs):
     times = [x["t"] for x in f["frames"]]
     assert times == sorted(times)
     assert len(sim.frames(fair["run_id"], 2, 4)["frames"]) == 2
-    assert [i["structure"] for i in fi] == ["min_heap", "circular_queue", "deque"]
+    assert [i["structure"] for i in fi] == ["min_heap", "circular_queue", "circular_queue"]
     assert [i["structure"] for i in ri] == ["min_heap"]
     json.dumps(fi)
     with pytest.raises(KeyError):
@@ -85,7 +85,7 @@ def test_assign_platform_rejects_clash_and_undoes(rf):
     start = slot["from_hhmm"]
     res, insp = rf.admin.assign_platform("NDLS", busy["platform"], "99999", start, _plus(start, 10))
     assert res["ok"] is False and res["clashes"][0]["train"] == slot["train"]
-    assert insp["structure"] == "interval_tree"
+    assert insp["structure"] == "bst"
     free_platform = next(p for p in tl["platforms"] if not p["slots"])["platform"]
     res, _ = rf.admin.assign_platform("NDLS", free_platform, "99999", "23:50", "00:20")  # past midnight
     assert res["ok"]
@@ -102,7 +102,9 @@ def test_zone_tree(rf):
     res, insp = rf.admin.zone_tree("PUNE")
     assert res["path"] == ["IR", "CR", "CR/Pune", "PUNE"]
     assert sum(z["stations"] for z in res["zones"]) == 40
-    assert insp["structure"] == "nary_tree"
+    assert insp["structure"] == "binary_tree"
+    assert res["traversals"]["preorder"][0] == "IR" == res["traversals"]["levelorder"][0]
+    assert res["leaves"] >= 1 and res["binary_height"] > 3
 
 
 def test_block_track_finds_cut_off_stations(rf):
@@ -126,8 +128,8 @@ def test_block_track_finds_cut_off_stations(rf):
 
 def test_add_train_is_searchable_and_undoable(rf):
     res, insp = rf.admin.add_train("20699", "Test Link", "Express", ["ndls", "agc", "vglj"], "07:00")
-    assert res["avl"]["height"] < res["bst"]["height"]
-    assert [i["structure"] for i in insp] == ["avl_tree", "bst"]
+    assert res["balanced"]["height"] < res["bst"]["height"]
+    assert [i["structure"] for i in insp] == ["bst", "bst"]
     rows, _ = rf.search.direct_trains("NDLS", "VGLJ", "2027-01-15")
     assert "20699" in [r["train"]["number"] for r in rows]
     b, _ = rf.booking.book("20699", "2027-01-15", "NDLS", "VGLJ", "SL", [{"name": "A", "age": 30, "gender": "M"}])
@@ -147,8 +149,8 @@ def test_add_train_is_searchable_and_undoable(rf):
 def test_compare_trees_shows_skew():
     from engine.admin import AdminService
     r = AdminService.compare_trees(500)
-    assert r["bst"]["height"] == 499 and r["avl"]["height"] <= 9
-    assert r["bst"]["comparisons"] > 50 * r["avl"]["comparisons"] / 10
+    assert r["bst"]["height"] == 499 and r["balanced"]["height"] <= 9
+    assert r["bst"]["comparisons"] > 5 * r["balanced"]["comparisons"]
 
 
 def test_revenue_and_bookings_reports(rf):
@@ -158,9 +160,9 @@ def test_revenue_and_bookings_reports(rf):
     res, insp = rf.admin.revenue("2027-01-14", "2027-01-16")
     assert [d["bookings"] for d in res["days"]] == [0, 1, 1]
     assert res["total_revenue"] == b1["total_fare"] + b2["total_fare"]
-    assert insp["structure"] == "fenwick_tree"
+    assert insp["structure"] == "array"
     res, insp = rf.admin.bookings("2027-01-15", "2027-01-15")
-    assert res["count"] == 1 and insp["structure"] == "bplus_tree"
+    assert res["count"] == 1 and insp["structure"] == "bst"
     with pytest.raises(BookingError):
         rf.admin.revenue("2027-01-16", "2027-01-15")
 

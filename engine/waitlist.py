@@ -1,9 +1,9 @@
 """WaitlistService: RAC and waitlist per (train, start date, class), promoted on cancellation.
 
 Structures per (train, start date, class)
-* rac:      LinkedQueue, first come first served, at most rac_limit passengers
-* wl_quota: MaxHeap for priority quotas (SS senior citizen > LD ladies), ties by arrival
-* wl_queue: LinkedQueue for the general quota (GN)
+* rac:      queue on a circular linked list, first come first served, at most rac_limit
+* wl_quota: priority queue (max-heap) for quotas (SS senior citizen > LD ladies), ties by arrival
+* wl_queue: queue on a circular linked list for the general quota (GN)
 
 Promotion after a cancellation (``promote``):
 1. RAC passengers, in order, move to CNF if a berth fits their stretch
@@ -22,10 +22,9 @@ RAC here is a count of passengers waiting with a guaranteed place on the train
 (RailFix does not model two passengers sharing a side-lower berth).
 """
 
-from core.binary_heap import MaxHeap
+from core.binary_heap import MaxHeap, heap_sort
 from core.hash_table import HashTable
-from core.queue import LinkedQueue
-from core.sorting import merge_sort
+from core.circular_queue import CircularLinkedQueue
 from engine.catalog import parse_date
 from engine.inspector import payload
 
@@ -41,14 +40,14 @@ def _entry_key(e):
 class WaitState:
     def __init__(self, rac_limit):
         self.rac_limit = rac_limit
-        self.rac = LinkedQueue(key=_entry_key)
+        self.rac = CircularLinkedQueue(key=_entry_key)
         self.wl_quota = MaxHeap(key=lambda e: (QUOTA_PRIORITY[e["quota"]], -e["seq"]),
                                 label=lambda e: e["id"])
-        self.wl_queue = LinkedQueue(key=_entry_key)
+        self.wl_queue = CircularLinkedQueue(key=_entry_key)
 
     def wl_order(self):
         """Waitlist in promotion order: quota heap by priority, then the queue."""
-        heap_sorted = merge_sort(self.wl_quota.items(), key=self.wl_quota.key, reverse=True)
+        heap_sorted = heap_sort(self.wl_quota.items(), key=self.wl_quota.key, reverse=True)
         return heap_sorted + self.wl_queue.to_list()
 
     def wl_len(self):

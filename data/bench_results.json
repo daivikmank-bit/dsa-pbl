@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20",
+ "generated": "2026-12-29",
  "machine": "Darwin arm64, Python 3.14.7",
  "sizes": [
   1000,
@@ -11,7 +11,7 @@
  "benchmarks": [
   {
    "id": "hash",
-   "name": "Hash table",
+   "name": "Hash table (double hashing)",
    "op": "get(PNR)",
    "complexity": "O(1) average",
    "naive": "linear scan of a list",
@@ -19,73 +19,110 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 2.52,
-     "op_us": 1.394,
-     "naive_us": 9.965
+     "build_ms": 19.7,
+     "op_us": 11.058,
+     "naive_us": 17.853
     },
     {
      "n": 10000,
-     "build_ms": 22.67,
-     "op_us": 1.373,
-     "naive_us": 97.798
+     "build_ms": 194.3,
+     "op_us": 34.382,
+     "naive_us": 332.938
     },
     {
      "n": 100000,
-     "build_ms": 290.0,
-     "op_us": 1.464,
-     "naive_us": 917.269
+     "build_ms": 1743.1,
+     "op_us": 7.0,
+     "naive_us": 1790.013
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.05,
+    "measured": 0.63,
     "expected": 1.0,
     "naive_to": 100000,
-    "naive_measured": 92.0,
+    "naive_measured": 100.3,
     "naive_expected": 100.0
    }
   },
   {
-   "id": "avl",
-   "name": "AVL tree",
-   "op": "search(train)",
-   "complexity": "O(log n)",
+   "id": "hash_linear",
+   "name": "Hash table (linear probing)",
+   "op": "get(PNR)",
+   "complexity": "O(1) average",
    "naive": "linear scan of a list",
    "note": null,
    "rows": [
     {
      "n": 1000,
-     "build_ms": 6.38,
-     "op_us": 2.218,
-     "naive_us": 4.526
+     "build_ms": 8.97,
+     "op_us": 4.836,
+     "naive_us": 17.181
     },
     {
      "n": 10000,
-     "build_ms": 83.18,
-     "op_us": 3.003,
-     "naive_us": 45.608
+     "build_ms": 107.57,
+     "op_us": 4.809,
+     "naive_us": 173.336
     },
     {
      "n": 100000,
-     "build_ms": 1083.85,
-     "op_us": 3.921,
-     "naive_us": 431.73
+     "build_ms": 1211.07,
+     "op_us": 5.134,
+     "naive_us": 2353.398
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.77,
-    "expected": 1.67,
+    "measured": 1.06,
+    "expected": 1.0,
     "naive_to": 100000,
-    "naive_measured": 95.4,
+    "naive_measured": 137.0,
+    "naive_expected": 100.0
+   }
+  },
+  {
+   "id": "queue",
+   "name": "Queue (circular linked list)",
+   "op": "dequeue + enqueue",
+   "complexity": "O(1)",
+   "naive": "array queue that shifts every item left",
+   "note": "Flat: the circular list only touches the node after the tail, whatever the length.",
+   "rows": [
+    {
+     "n": 1000,
+     "build_ms": 0.65,
+     "op_us": 0.991,
+     "naive_us": 73.253
+    },
+    {
+     "n": 10000,
+     "build_ms": 8.99,
+     "op_us": 1.659,
+     "naive_us": 675.153
+    },
+    {
+     "n": 100000,
+     "build_ms": 67.69,
+     "op_us": 1.136,
+     "naive_us": 7596.45
+    }
+   ],
+   "growth": {
+    "from": 1000,
+    "to": 100000,
+    "measured": 1.15,
+    "expected": 1.0,
+    "naive_to": 100000,
+    "naive_measured": 103.7,
     "naive_expected": 100.0
    }
   },
   {
    "id": "heap",
-   "name": "Min-heap",
+   "name": "Priority queue (min-heap)",
    "op": "pop min + push",
    "complexity": "O(log n)",
    "naive": "scan list for the minimum",
@@ -93,36 +130,73 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 1.31,
-     "op_us": 8.923,
-     "naive_us": 22.377
+     "build_ms": 1.75,
+     "op_us": 14.14,
+     "naive_us": 42.158
     },
     {
      "n": 10000,
-     "build_ms": 13.09,
-     "op_us": 10.642,
-     "naive_us": 239.679
+     "build_ms": 21.34,
+     "op_us": 17.914,
+     "naive_us": 485.017
     },
     {
      "n": 100000,
-     "build_ms": 130.14,
-     "op_us": 12.523,
-     "naive_us": 2365.172
+     "build_ms": 184.85,
+     "op_us": 18.17,
+     "naive_us": 2588.2
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.4,
+    "measured": 1.29,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 105.7,
+    "naive_measured": 61.4,
     "naive_expected": 100.0
    }
   },
   {
-   "id": "bplus",
-   "name": "B+ tree",
+   "id": "bst",
+   "name": "Binary search tree",
+   "op": "search(key)",
+   "complexity": "O(log n) average",
+   "naive": "linear scan of a list",
+   "note": null,
+   "rows": [
+    {
+     "n": 1000,
+     "build_ms": 2.85,
+     "op_us": 2.705,
+     "naive_us": 4.621
+    },
+    {
+     "n": 10000,
+     "build_ms": 40.6,
+     "op_us": 3.877,
+     "naive_us": 40.369
+    },
+    {
+     "n": 100000,
+     "build_ms": 610.61,
+     "op_us": 5.627,
+     "naive_us": 467.411
+    }
+   ],
+   "growth": {
+    "from": 1000,
+    "to": 100000,
+    "measured": 2.08,
+    "expected": 1.67,
+    "naive_to": 100000,
+    "naive_measured": 101.1,
+    "naive_expected": 100.0
+   }
+  },
+  {
+   "id": "bst_range",
+   "name": "BST range",
    "op": "range query (about 20 keys)",
    "complexity": "O(log n + k)",
    "naive": "scan every key",
@@ -130,30 +204,67 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 3.18,
-     "op_us": 5.948,
-     "naive_us": 22.799
+     "build_ms": 2.96,
+     "op_us": 52.238,
+     "naive_us": 26.687
     },
     {
      "n": 10000,
-     "build_ms": 40.24,
-     "op_us": 6.605,
-     "naive_us": 214.687
+     "build_ms": 45.36,
+     "op_us": 43.522,
+     "naive_us": 214.14
     },
     {
      "n": 100000,
-     "build_ms": 548.19,
-     "op_us": 10.969,
-     "naive_us": 2039.3
+     "build_ms": 541.73,
+     "op_us": 46.78,
+     "naive_us": 2129.201
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.84,
+    "measured": 0.9,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 89.4,
+    "naive_measured": 79.8,
+    "naive_expected": 100.0
+   }
+  },
+  {
+   "id": "prefix",
+   "name": "BST prefix search",
+   "op": "prefix (3 letters, top 8)",
+   "complexity": "O(log n + k)",
+   "naive": "scan every word, then sort the matches",
+   "note": "k grows with n: random 3-letter prefixes have about 1.6 matching words at 10k and about 6.7 at 100k. The walk still never looks at keys outside the prefix's range.",
+   "rows": [
+    {
+     "n": 1000,
+     "build_ms": 3.59,
+     "op_us": 8.233,
+     "naive_us": 25.617
+    },
+    {
+     "n": 10000,
+     "build_ms": 55.02,
+     "op_us": 10.72,
+     "naive_us": 228.017
+    },
+    {
+     "n": 100000,
+     "build_ms": 721.17,
+     "op_us": 25.52,
+     "naive_us": 2318.313
+    }
+   ],
+   "growth": {
+    "from": 1000,
+    "to": 100000,
+    "measured": 3.1,
+    "expected": 1.67,
+    "naive_to": 100000,
+    "naive_measured": 90.5,
     "naive_expected": 100.0
    }
   },
@@ -167,110 +278,36 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 0.41,
-     "op_us": 9.629,
-     "naive_us": 8.25
+     "build_ms": 0.39,
+     "op_us": 9.654,
+     "naive_us": 7.656
     },
     {
      "n": 10000,
-     "build_ms": 3.6,
-     "op_us": 13.447,
-     "naive_us": 85.66
+     "build_ms": 3.61,
+     "op_us": 13.79,
+     "naive_us": 86.666
     },
     {
      "n": 100000,
-     "build_ms": 37.09,
-     "op_us": 18.305,
-     "naive_us": 793.071
+     "build_ms": 37.56,
+     "op_us": 18.64,
+     "naive_us": 832.256
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.9,
+    "measured": 1.93,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 96.1,
-    "naive_expected": 100.0
-   }
-  },
-  {
-   "id": "fenwick",
-   "name": "Fenwick tree",
-   "op": "update / prefix_sum",
-   "complexity": "O(log n)",
-   "naive": "sum the prefix in a loop",
-   "note": null,
-   "rows": [
-    {
-     "n": 1000,
-     "build_ms": 0.14,
-     "op_us": 0.997,
-     "naive_us": 7.677
-    },
-    {
-     "n": 10000,
-     "build_ms": 1.24,
-     "op_us": 1.236,
-     "naive_us": 82.125
-    },
-    {
-     "n": 100000,
-     "build_ms": 11.98,
-     "op_us": 1.481,
-     "naive_us": 841.452
-    }
-   ],
-   "growth": {
-    "from": 1000,
-    "to": 100000,
-    "measured": 1.49,
-    "expected": 1.67,
-    "naive_to": 100000,
-    "naive_measured": 109.6,
-    "naive_expected": 100.0
-   }
-  },
-  {
-   "id": "trie",
-   "name": "Trie",
-   "op": "starts_with (3 letters, top 8)",
-   "complexity": "O(L + k)",
-   "naive": "scan every word, then sort the matches",
-   "note": "k grows with n: random 3-letter prefixes have about 1.6 matching words at 10k and about 6.7 at 100k, so the walk under the prefix visits more nodes. It still never looks at words outside the prefix.",
-   "rows": [
-    {
-     "n": 1000,
-     "build_ms": 3.19,
-     "op_us": 16.851,
-     "naive_us": 22.423
-    },
-    {
-     "n": 10000,
-     "build_ms": 31.87,
-     "op_us": 23.267,
-     "naive_us": 218.833
-    },
-    {
-     "n": 100000,
-     "build_ms": 366.64,
-     "op_us": 78.482,
-     "naive_us": 2188.694
-    }
-   ],
-   "growth": {
-    "from": 1000,
-    "to": 100000,
-    "measured": 4.66,
-    "expected": 1.0,
-    "naive_to": 100000,
-    "naive_measured": 97.6,
+    "naive_measured": 108.7,
     "naive_expected": 100.0
    }
   },
   {
    "id": "sort",
-   "name": "Merge sort",
+   "name": "Heap sort",
    "op": "sort, per item",
    "complexity": "O(n log n) total",
    "naive": "insertion sort (O(n\u00b2))",
@@ -279,29 +316,29 @@
     {
      "n": 1000,
      "build_ms": null,
-     "op_us": 2.502,
-     "naive_us": 10.301
+     "op_us": 8.252,
+     "naive_us": 10.559
     },
     {
      "n": 10000,
      "build_ms": null,
-     "op_us": 3.069,
-     "naive_us": 109.648
+     "op_us": 10.978,
+     "naive_us": 113.798
     },
     {
      "n": 100000,
      "build_ms": null,
-     "op_us": 3.717,
+     "op_us": 15.351,
      "naive_us": null
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.49,
+    "measured": 1.86,
     "expected": 1.67,
     "naive_to": 10000,
-    "naive_measured": 10.6,
+    "naive_measured": 10.8,
     "naive_expected": 10.0
    }
   }
@@ -309,30 +346,30 @@
  "sorted_inserts": [
   {
    "n": 500,
-   "avl_ms": 3.02,
-   "bst_ms": 28.55,
-   "avl_height": 8,
+   "balanced_ms": 1.71,
+   "bst_ms": 29.36,
+   "balanced_height": 8,
    "bst_height": 499
   },
   {
    "n": 1000,
-   "avl_ms": 6.66,
-   "bst_ms": 114.41,
-   "avl_height": 9,
+   "balanced_ms": 3.66,
+   "bst_ms": 114.56,
+   "balanced_height": 9,
    "bst_height": 999
   },
   {
    "n": 2000,
-   "avl_ms": 14.22,
-   "bst_ms": 461.35,
-   "avl_height": 10,
+   "balanced_ms": 7.79,
+   "bst_ms": 462.92,
+   "balanced_height": 10,
    "bst_height": 1999
   },
   {
    "n": 4000,
-   "avl_ms": 30.88,
-   "bst_ms": 1846.46,
-   "avl_height": 11,
+   "balanced_ms": 16.63,
+   "bst_ms": 1849.03,
+   "balanced_height": 11,
    "bst_height": 3999
   }
  ]

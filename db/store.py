@@ -116,6 +116,13 @@ class Store:
         rows = self.conn.execute("SELECT * FROM events WHERE id > ? ORDER BY id DESC LIMIT ?", (after, limit))
         return [dict(r) for r in rows]
 
+    def notifications(self, kinds):
+        """Events that were also messages to a passenger, oldest first (to refill the inboxes)."""
+        marks = ", ".join("?" for _ in kinds)
+        rows = self.conn.execute(f"SELECT * FROM events WHERE pnr IS NOT NULL AND kind IN ({marks}) ORDER BY id",
+                                 tuple(kinds))
+        return [dict(r) for r in rows]
+
     def waiting(self, train, start_date, cls):
         """RAC and waitlisted passengers of one run, straight from the tables."""
         rows = self.conn.execute(

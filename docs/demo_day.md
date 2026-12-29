@@ -33,11 +33,11 @@ failure run on the same data, not IRCTC's code.
 | 3:00 | 4. Cancelled berth runs empty | 0 vs 2 confirmed; 1,550 vs 645 berth-km empty. Click **PNR (Nikhil)**: still WL 1 | Segment-wise promotion skips a waiter who doesn't fit without losing their place; queue for general, max-heap for quotas |
 | 4:00 | 5. 72-year-old on an upper berth | Dadi: A1-6 SU vs A1-43 LB | Seniors first, from a min-heap of free lower berths |
 | 4:30 | 6. Family split across four bays | 4 bays vs 1; open the Coach screen, press **Plan seats** and play the backtracking | Backtracking tries bays coach by coach and prunes on the first clash |
-| 5:15 | 7. Tatkal bots | 61% vs 10% bot share. Optional: open the Arena and press Start | Deque sliding window flags floods; circular-queue waiting room; event min-heap clock |
-| 6:15 | 8. One typo | 0 matches vs SBC | Trie prefix walk, then one-edit fuzzy search |
-| 6:45 | 9. No trains found | 0 options vs a two-change route | Ride graph; Dijkstra for fastest, BFS for fewest changes |
+| 5:15 | 7. Tatkal bots | 61% vs 10% bot share. Optional: open the Arena and press Start | Sliding-window queue flags floods; waiting-room queue on a circular linked list; event min-heap clock |
+| 6:15 | 8. One typo | 0 matches vs SBC | BST prefix range query, then one-edit fuzzy in-order scan |
+| 6:45 | 9. No trains found | 0 options vs a two-change route | Ride graph; BFS (circular-linked-list queue) for fewest changes |
 | 7:10 | Coach explorer: open B1 or S1 of 20601 on 15 Jan | A berth with two passengers on its timeline; press **Plan seats** | One berth, many passengers on non-overlapping segments; the bit array and segment tree beside it |
-| 7:40 | Complexity `/complexity` | Hash table and AVL charts | Measured times match the Big-O claims |
+| 7:40 | Complexity `/complexity` | Hash table (double vs linear probing) and BST charts | Measured times match the Big-O claims |
 
 If a card errors, press **Run again**: it wipes that run and rebuilds it. If everything is
 odd, `curl -X POST localhost:8000/demo/reset`. `tests/engine/test_edge_cases.py` checks every
@@ -56,20 +56,23 @@ Open **Database** (`/database`) beside **PNR**. Reset first. Bookings are stored
 | 1:50 | Ctrl-C the API, start it again, reload | The queues and the heap were rebuilt from the tables: Arjun is still RAC 1, 7120115000 stays cancelled |
 | 2:30 | **Check memory = disk** | Every booking in memory equals its rows on disk, waitlist order included |
 
-Talking point: SQLite's own indexes are B+ trees, the structure we built by hand for bookings by date.
+Talking point: SQLite keeps its own indexes on disk; in memory we use our own BST for bookings by date.
 
 ## Likely viva questions
 
 - **Why a segment tree, not an array per segment?** Range update and range max are both
   O(log n) instead of O(n). The berth bit array then picks the real berth, because a count
   below capacity can still be fragmented.
-- **Why AVL, not a plain BST?** Train numbers arrive in order; a BST becomes a chain
-  (Admin → Compare, or the table in `docs/benchmarks.md`).
-- **Why a B+ tree for dates?** Leaf links make a range scan one descent plus a walk; it is
-  how database indexes work.
+- **Train numbers arrive in order: won't the BST become a chain?** Yes if inserted one by
+  one, so the index is built middle key first from the sorted list (height ⌈log₂(n+1)⌉).
+  Admin → Compare, or the table in `docs/benchmarks.md`.
+- **Bookings by date?** BST keyed (date, PNR); a date range is an in-order range query,
+  O(h + k).
+- **Why double hashing?** The step comes from a second hash, so keys that collide at the
+  same slot take different paths and clusters stay short; linear probing is kept to compare.
 - **How is double booking prevented?** Segment tree check plus berth bits, and a randomised
   test that books and cancels thousands of times and checks every segment of every berth.
-- **Dijkstra's complexity here?** O((V + E) log V) with the indexed priority queue.
+- **BFS complexity here?** O(V + E); each enqueue/dequeue on the circular linked list is O(1).
 - **Circular queue full?** New users get a "try again" message; capacity is set from
   expected load.
 - **How do you know the berth is really free before payment?** It is held at the review

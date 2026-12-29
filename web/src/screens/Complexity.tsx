@@ -94,17 +94,17 @@ export default function Complexity() {
           <div className="bench-grid no-print">
             {bench.benchmarks.map((b) => <BenchCard key={b.id} b={b} />)}
             <section className="panel bench-card">
-              <h2>AVL vs plain BST <span className="muted small">keys inserted in sorted order</span></h2>
+              <h2>Balanced build vs sorted inserts <span className="muted small">same BST, keys 0..n−1</span></h2>
               <table className="fare">
-                <thead><tr><th>n</th><th>AVL ms</th><th>height</th><th>BST ms</th><th>height</th></tr></thead>
+                <thead><tr><th>n</th><th>Balanced ms</th><th>height</th><th>Sorted-insert ms</th><th>height</th></tr></thead>
                 <tbody>
                   {bench.sorted_inserts.map((r) => (
-                    <tr key={r.n}><td>{r.n.toLocaleString('en-IN')}</td><td>{r.avl_ms}</td><td>{r.avl_height}</td>
+                    <tr key={r.n}><td>{r.n.toLocaleString('en-IN')}</td><td>{r.balanced_ms}</td><td>{r.balanced_height}</td>
                       <td>{r.bst_ms.toLocaleString('en-IN')}</td><td>{r.bst_height}</td></tr>
                   ))}
                 </tbody>
               </table>
-              <p className="small">Doubling n doubles AVL time (n log n) and quadruples BST time (n²): the BST is a chain.</p>
+              <p className="small">Built middle key first the tree stays ⌈log₂(n+1)⌉ high; inserted in sorted order it becomes a chain, so doubling n quadruples the time (n²).</p>
             </section>
           </div>
         </>
@@ -115,10 +115,11 @@ export default function Complexity() {
         <h2>Complexity table</h2>
         <p className="muted small">Hand-written in core/ (no heapq, bisect, collections or built-in sorting). n = items, k = items returned, L = word length, V/E = stations/tracks.</p>
         <table className="ctable">
-          <thead><tr><th>Structure</th><th>Used for</th><th>Operations (time)</th><th>Space</th></tr></thead>
+          <thead><tr><th>Lab</th><th>Structure</th><th>Used for</th><th>Operations (time)</th><th>Space</th></tr></thead>
           <tbody>
             {table.map((r) => (
               <tr key={r.structure}>
+                <td className="small">{r.lab}</td>
                 <td><b>{r.structure}</b><br /><span className="mono small muted">{r.file}</span></td>
                 <td>{r.used_for}</td><td className="mono small">{r.operations}</td><td className="mono small">{r.space}</td>
               </tr>

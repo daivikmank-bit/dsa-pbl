@@ -89,7 +89,7 @@ def test_search_cases(svc):
     out, _ = run(svc, "station-typo")
     assert metric(out["simple"], "Matches") == 0 and metric(out["railfix"], "Matches") >= 1
     out, _ = run(svc, "no-direct-train")
-    assert metric(out["simple"], "Options shown") == 0 and metric(out["railfix"], "Fewest changes") >= 1
+    assert metric(out["simple"], "Options shown") == 0 and metric(out["railfix"], "Changes") >= 1
 
 
 def test_rerun_is_repeatable_and_leaves_no_double_booking(svc):

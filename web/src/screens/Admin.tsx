@@ -136,7 +136,7 @@ function Reports({ call, onTotals }: { call: Call; onTotals: (k: { bookings: num
   }
   useEffect(() => { run() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Card code="R1" title="Revenue and bookings" sub="Fenwick prefix sums per day · B+ tree leaf scan for the date range" structs={structs} wide>
+    <Card code="R1" title="Revenue and bookings" sub="array of daily totals · BST range query (in-order) for the date range" structs={structs} wide>
       <form className="row" onSubmit={(e) => { e.preventDefault(); run() }}>
         <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="field"><span>To</span><input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
@@ -174,7 +174,7 @@ function Reports({ call, onTotals }: { call: Call; onTotals: (k: { bookings: num
       )}
       {rows && (
         <details className="leafscan">
-          <summary>{rows.count.toLocaleString('en-IN')} bookings from the B+ tree leaf scan · first 40</summary>
+          <summary>{rows.count.toLocaleString('en-IN')} bookings from the BST range query · first 40</summary>
           <div className="table-scroll">
             <table className="data">
               <thead><tr><th>PNR</th><th>Date</th><th>Train</th><th>Route</th><th>Class</th><th className="r">Pax</th><th>Status</th><th className="r">Fare</th></tr></thead>
@@ -259,7 +259,7 @@ function Platforms({ call, stations, version }: { call: Call; stations: Station[
   const H = (data?.platforms.length ?? 0) * 22
   const x = (m: number) => 40 + (m / 60) * 18.5
   return (
-    <Card code="P1" title="Platform timelines" sub="interval tree per platform: overlap query before every assignment" structs={structs}>
+    <Card code="P1" title="Platform timelines" sub="BST of time slots per platform: floor + range query for overlaps before every assignment" structs={structs}>
       <div className="row">
         <label className="field grow"><span>Station</span>
           <select value={code} onChange={(e) => { setCode(e.target.value); load(e.target.value) }}>
@@ -311,7 +311,7 @@ function Trains({ call }: { call: Call }) {
   const [structs, setStructs] = useState<InspectorPayload[]>([])
   const add = async () => setRes(await call(() => adminApi.addTrain({ ...form, route: form.route.split(/[\s,]+/).filter(Boolean) }), setStructs))
   return (
-    <Card code="T1" title="Train index" sub="AVL tree (self-balancing) against a plain BST on the same keys" structs={structs}>
+    <Card code="T1" title="Train index" sub="BST built middle-first (balanced) against a BST fed keys in sorted order" structs={structs}>
       <form className="row" onSubmit={(e) => { e.preventDefault(); add() }}>
         <label className="field sm"><span>Number</span><input value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} /></label>
         <label className="field grow"><span>Name</span><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
@@ -324,22 +324,22 @@ function Trains({ call }: { call: Call }) {
         <button className="btn-primary">Add train</button>
       </form>
       {res && (
-        <p className="small">Added <b className="mono">{res.train.number}</b>. AVL height <b>{res.avl.height}</b> ({res.avl.comparisons} comparisons, <span className="struct-t">{res.avl.rotations} rotations</span>) · BST height <b>{res.bst.height}</b> ({res.bst.comparisons} comparisons).</p>
+        <p className="small">Added <b className="mono">{res.train.number}</b>. Train index height <b>{res.balanced.height}</b> ({res.balanced.comparisons} comparisons) · same keys inserted in sorted order: height <b>{res.bst.height}</b> ({res.bst.comparisons} comparisons).</p>
       )}
       <form className="row" onSubmit={async (e) => { e.preventDefault(); setCmp(await call(() => adminApi.compare(n), setStructs)) }}>
         <label className="field sm"><span>Sorted inserts</span><input type="number" min={1} max={2000} value={n} onChange={(e) => setN(Number(e.target.value))} /></label>
         <button>Compare heights</button>
       </form>
       {cmp && (
-        <div className="height-bars" role="img" aria-label={`After ${cmp.n} sorted inserts: BST height ${cmp.bst.height}, AVL height ${cmp.avl.height}`}>
-          {([['Plain BST', cmp.bst.height, cmp.bst.comparisons], ['AVL', cmp.avl.height, cmp.avl.comparisons]] as [string, number, number][]).map(([label, h, c]) => (
+        <div className="height-bars" role="img" aria-label={`After ${cmp.n} sorted inserts: BST height ${cmp.bst.height}, balanced build height ${cmp.balanced.height}`}>
+          {([['Sorted inserts', cmp.bst.height, cmp.bst.comparisons], ['Balanced build', cmp.balanced.height, cmp.balanced.comparisons]] as [string, number, number][]).map(([label, h, c]) => (
             <div key={label} className="hb-row">
               <span className="hb-l">{label}</span>
-              <motion.span className={`hb-bar ${label === 'AVL' ? 'avl' : ''}`} initial={{ width: 0 }} animate={{ width: `${(h / Math.max(cmp.bst.height, cmp.avl.height)) * 100}%` }} />
+              <motion.span className={`hb-bar ${label === 'Balanced build' ? 'avl' : ''}`} initial={{ width: 0 }} animate={{ width: `${(h / Math.max(cmp.bst.height, cmp.balanced.height)) * 100}%` }} />
               <span className="num small">height {h} · {c.toLocaleString('en-IN')} comparisons</span>
             </div>
           ))}
-          <p className="tiny muted">Keys 1..{cmp.n} arrive in order: the BST degenerates into a chain; AVL rotations keep it at ⌈log₂ n⌉-ish.</p>
+          <p className="tiny muted">Keys 1..{cmp.n} arrive in order: inserted one by one the BST degenerates into a chain; building middle key first keeps it at ⌈log₂(n+1)⌉.</p>
         </div>
       )}
     </Card>
@@ -348,9 +348,10 @@ function Trains({ call }: { call: Call }) {
 
 function Zones({ call }: { call: Call }) {
   const [tree, setTree] = useState<ZoneNode | null>(null)
+  const [info, setInfo] = useState<Awaited<ReturnType<typeof adminApi.zones>>['result'] | null>(null)
   const [path, setPath] = useState<string[]>([])
   const [structs, setStructs] = useState<InspectorPayload[]>([])
-  useEffect(() => { call(() => adminApi.zones(), setStructs).then((r) => r && setTree(r.tree)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { call(() => adminApi.zones(), setStructs).then((r) => { if (r) { setTree(r.tree); setInfo(r) } }) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const focus = async (id: string) => {
     const r = await call(() => adminApi.zones(id), setStructs)
     if (r?.path) setPath(r.path)
@@ -364,9 +365,17 @@ function Zones({ call }: { call: Call }) {
     </li>
   )
   return (
-    <Card code="Z1" title="Zones and divisions" sub="n-ary tree: railway → zone → division → station" structs={structs}>
+    <Card code="Z1" title="Zones and divisions" sub="binary tree (left = first child, right = next sibling): railway → zone → division → station" structs={structs}>
       {tree && <ul className="zone-tree">{render(tree, 0)}</ul>}
       {path.length > 0 && <p className="small mono">{path.join(' → ')}</p>}
+      {info && (
+        <div className="small">
+          <p className="muted">{info.nodes} nodes · binary height {info.binary_height} · {info.leaves} leaves</p>
+          {(['preorder', 'inorder', 'postorder', 'levelorder'] as const).map((k) => (
+            <p key={k} className="tiny mono"><b>{k}</b>: {info.traversals[k].join(' ')} …</p>
+          ))}
+        </div>
+      )}
     </Card>
   )
 }

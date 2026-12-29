@@ -1,7 +1,7 @@
 """Catalog: stations, tracks and trains loaded from data/, shared by every service.
 
 * stations:     HashTable code -> station dict
-* trains:       AVLTree keyed by train number -> Train
+* trains:       BST keyed by train number -> Train, built middle key first (height ~ log n)
 * Train.route:  RouteList of stops; Train.stop_index: HashTable code -> stop number
 * track_graph:  undirected Graph of the physical network (for the map and DFS)
 """
@@ -10,7 +10,8 @@ import datetime as dt
 import json
 import pathlib
 
-from core.avl_tree import AVLTree
+from core.binary_heap import heap_sort
+from core.bst import BST
 from core.graph import Graph
 from core.hash_table import HashTable
 from core.linked_list import RouteList
@@ -88,9 +89,8 @@ class Catalog:
             self.track_graph.add_vertex(s["code"], s)
         for t in self.tracks:
             self.track_graph.add_edge(t["a"], t["b"], km=t["km"], minutes=t["minutes"])
-        self.trains = AVLTree()
-        for raw in json.loads((data_dir / "trains.json").read_text())["trains"]:
-            self.trains.insert(raw["number"], Train(raw))
+        trains = [(raw["number"], Train(raw)) for raw in json.loads((data_dir / "trains.json").read_text())["trains"]]
+        self.trains = BST.build_balanced(heap_sort(trains, key=lambda kv: kv[0]))
         fare_path = data_dir / "fare_rules.json"
         self.fare_rules = json.loads(fare_path.read_text()) if fare_path.exists() else None
 

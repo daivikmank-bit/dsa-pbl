@@ -2,7 +2,7 @@ import type { InspectorStep } from '../api/types'
 import type { MapLayers } from '../components/RailMap'
 
 /** Map layers after replaying the backend's graph-search trace up to step `upto`.
- *  Dijkstra: settle = explored, relax = edge being relaxed (and its end joins the frontier).
+ *  settle/relax steps (weighted search) are still understood but no longer sent.
  *  BFS: visit = explored, discover = frontier. DFS: enter = explored. `path` ends the trace. */
 export function traceLayers(steps: InspectorStep[], upto: number, finalPath: string[] = []): MapLayers & { done: boolean } {
   const explored: string[] = []

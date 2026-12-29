@@ -9,9 +9,7 @@ import { PlayerBar, usePlayer } from '../inspector/StructureCard'
 
 const SORTS = [['departure', 'Departure'], ['duration', 'Duration'], ['arrival', 'Arrival'], ['distance', 'Distance']] as const
 const MODES: [RouteMode, string, string][] = [
-  ['fastest', 'Fastest', 'Dijkstra on minutes, plus a penalty per change'],
-  ['cheapest', 'Cheapest', 'Dijkstra on fare plus a charge per ticket'],
-  ['fewest_changes', 'Fewest changes', 'Breadth-first search: one edge = one train'],
+  ['fewest_changes', 'Fewest changes', 'Breadth-first search with the circular-linked-list queue: one edge = one train'],
 ]
 
 const fmtDate = (d: string) =>
@@ -76,7 +74,7 @@ interface ModeResult { route: Route | null; trace: InspectorPayload | null; all:
 
 function Connecting({ from, to }: { from: string; to: string }) {
   const [res, setRes] = useState<Partial<Record<RouteMode, ModeResult>>>({})
-  const [mode, setMode] = useState<RouteMode>('fastest')
+  const [mode, setMode] = useState<RouteMode>('fewest_changes')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -228,7 +226,7 @@ export default function Results() {
         </div>
         {tab === 'direct' && (
           <div className="row sorts">
-            <span className="upper muted">Merge sort by</span>
+            <span className="upper muted">Heap sort by</span>
             <div className="seg">
               {SORTS.map(([k, label]) => (
                 <button key={k} aria-pressed={sort === k} onClick={() => setSort(k)}>{label}</button>

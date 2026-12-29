@@ -126,7 +126,7 @@ export interface GroupPlan {
   seniors: number[]
 }
 
-export type RouteMode = 'fastest' | 'cheapest' | 'fewest_changes'
+export type RouteMode = 'fewest_changes'
 
 const qs = (params: Record<string, string>) => new URLSearchParams(params).toString()
 
@@ -218,7 +218,10 @@ export interface TrainChoice {
   class: string
 }
 
+export interface SeatView { held: string[]; waiting: number; together?: { bays: number; same_bay: boolean }; error?: string }
+
 export interface PassengersChoice {
+  seat_preview?: SeatView
   passengers: PassengerIn[]
   quota: 'GN' | 'SS' | 'LD'
   tatkal: boolean
@@ -231,7 +234,7 @@ export interface SessionState {
   history: string[]
   train?: TrainChoice
   passengers?: PassengersChoice
-  review?: { fare: Fare; hold?: { held: string[]; waiting: number; seconds_left: number } | null }
+  review?: { fare: Fare; hold?: { held: string[]; waiting: number; seconds_left: number; together?: { bays: number; same_bay: boolean } } | null }
   hold_expired?: boolean
 }
 
@@ -253,6 +256,9 @@ export interface WaitEntry {
   to: string
 }
 
+export interface Message { id: number; to: string; kind: string; text: string; at: string | null; read: boolean }
+export interface Inbox { pnr: string; messages: Message[]; unread: number }
+
 export const bookingApi = {
   start: () => apiPost<SessionState>('/booking/start'),
   step: (sid: string, kind: string, data: unknown) => apiPost<SessionState>(`/booking/${sid}/step`, { kind, data }),
@@ -260,6 +266,7 @@ export const bookingApi = {
   fare: (sid: string) => apiGet<Fare>(`/booking/${sid}/fare`),
   confirm: (sid: string) => apiPost<Booking>(`/booking/${sid}/confirm`),
   pnr: (pnr: string) => apiGet<Booking>(`/pnr/${pnr}`),
+  messages: (pnr: string) => apiGet<Inbox>(`/pnr/${pnr}/messages`),
   cancel: (pnr: string, passengers?: number[]) =>
     apiPost<CancelResult>(`/pnr/${pnr}/cancel`, passengers ? { passengers } : {}),
   waitlist: (train: string, startDate: string, cls: string) =>
@@ -355,19 +362,19 @@ export const adminApi = {
   assign: (station: string, body: { platform: number; train: string; start: string; end: string }) =>
     apiPost<{ ok: boolean; message?: string }>(`/admin/platforms/${station}/assign`, body),
   zones: (focus?: string) =>
-    apiGet<{ tree: ZoneNode; zones: { zone: string; name: string; stations: number }[]; path: string[] | null }>(
+    apiGet<{ tree: ZoneNode; zones: { zone: string; name: string; stations: number }[]; path: string[] | null; traversals: Record<'preorder' | 'inorder' | 'postorder' | 'levelorder', string[]>; binary_height: number; leaves: number; nodes: number }>(
       `/admin/zones${focus ? `?${qs({ focus })}` : ''}`,
     ),
   network: () => apiGet<{ blocked: string[][]; cut_off: string[]; affected_trains: string[]; components: number }>('/admin/network'),
   block: (a: string, b: string) =>
     apiPost<{ blocked: string[][]; cut_off: string[]; affected_trains: string[]; components: number }>('/admin/block-track', { a, b }),
   addTrain: (body: { number: string; name: string; type: string; route: string[]; departs: string }) =>
-    apiPost<{ train: TrainSummary; avl: { height: number; comparisons: number; rotations: number }; bst: { height: number; comparisons: number } }>(
+    apiPost<{ train: TrainSummary; balanced: { height: number; comparisons: number }; bst: { height: number; comparisons: number } }>(
       '/admin/trains',
       body,
     ),
   compare: (n: number) =>
-    apiGet<{ n: number; avl: { height: number; comparisons: number; rotations: number }; bst: { height: number; comparisons: number } }>(
+    apiGet<{ n: number; balanced: { height: number; comparisons: number }; bst: { height: number; comparisons: number } }>(
       `/admin/trees/compare?n=${n}`,
     ),
   undo: () => apiPost<{ undone: string; remaining: string[] }>('/admin/undo'),
@@ -376,6 +383,7 @@ export const adminApi = {
 
 export interface ComplexityRow {
   structure: string
+  lab: string
   file: string
   used_for: string
   operations: string
@@ -404,7 +412,7 @@ export interface BenchResult {
     rows: BenchRow[]
     growth: { from: number; to: number; measured: number | null; expected: number; naive_to: number | null; naive_measured: number | null; naive_expected: number }
   }[]
-  sorted_inserts: { n: number; avl_ms: number; bst_ms: number; avl_height: number; bst_height: number }[]
+  sorted_inserts: { n: number; balanced_ms: number; bst_ms: number; balanced_height: number; bst_height: number }[]
 }
 
 export const benchApi = {

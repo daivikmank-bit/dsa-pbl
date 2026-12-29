@@ -29,7 +29,7 @@ def test_stations_and_suggest():
     d = body(client.get("/stations"))
     assert len(d["result"]["stations"]) == 40 and d["result"]["tracks"]
     d = body(client.get("/stations/suggest", params={"q": "ben"}))
-    assert d["result"]["stations"][0]["code"] == "SBC" and d["inspector"]["structure"] == "trie"
+    assert d["result"]["stations"][0]["code"] == "SBC" and d["inspector"]["structure"] == "bst"
     body(client.get("/stations/suggest", params={"q": ""}), 422)
 
 
@@ -39,7 +39,7 @@ def test_train_search_with_first_after():
     rows = d["result"]["trains"]
     assert rows and d["result"]["first_after"] is not None
     structures = [i["structure"] for i in inspectors(d)]
-    assert structures == ["merge_sort", "binary_search", "segment_tree"]
+    assert structures == ["heap_sort", "bst", "segment_tree"]
     body(client.get("/trains/search", params={"from": "NDLS", "to": "XXX", "date": DATE}), 404)
     body(client.get("/trains/search", params={"from": "NDLS", "to": "BPL", "date": DATE, "sort": "x"}), 400)
 
@@ -56,7 +56,7 @@ def test_train_and_coach_view():
 
 
 def test_routes_modes():
-    for mode, structure in [("fastest", "dijkstra"), ("cheapest", "dijkstra"), ("fewest_changes", "bfs")]:
+    for mode, structure in [("fewest_changes", "bfs")]:
         d = body(client.get("/routes", params={"from": "ASR", "to": "MYS", "mode": mode}))
         assert d["result"]["path"][0] == "ASR" and d["inspector"]["structure"] == structure
     body(client.get("/routes", params={"from": "ASR", "to": "MYS", "mode": "scenic"}), 422)
@@ -80,7 +80,7 @@ def test_booking_session_flow():
     d = body(client.post(f"/booking/{sid}/confirm"))
     b = d["result"]
     assert b["status"] == "CONFIRMED" and b["passengers"][0]["berth"]["type"] == "LB"
-    assert [i["structure"] for i in inspectors(d)][-3:] == ["hash_table", "bplus_tree", "fenwick_tree"]
+    assert [i["structure"] for i in inspectors(d)][-3:] == ["hash_table", "bst", "array"]
     again = body(client.post(f"/booking/{sid}/confirm"))["result"]   # double click on Pay
     assert again["pnr"] == b["pnr"] and again["duplicate"] is True
     assert body(client.get(f"/booking/{sid}"))["result"]["pnr"] == b["pnr"]
@@ -152,7 +152,7 @@ def test_admin_endpoints():
     body(client.post("/admin/block-track", json={"a": "ASR", "b": "SBC"}), 400)
     d = body(client.post("/admin/trains", json={"number": "20698", "name": "API Link", "type": "Mail",
                                                 "route": ["NDLS", "AGC"], "departs": "09:00"}))
-    assert [i["structure"] for i in d["inspector"]] == ["avl_tree", "bst"]
+    assert [i["structure"] for i in d["inspector"]] == ["bst", "bst"]
     body(client.post("/admin/trains", json={"number": "1", "name": "x", "route": ["A", "B"], "departs": "09:00"}), 422)
     assert body(client.get("/admin/history"))["result"] == [
         "platform 16 at NDLS for 12345", "block ASR-CDG", "add train 20698"]
@@ -169,11 +169,11 @@ def test_admin_endpoints():
 def test_bench_endpoint():
     res = body(client.get("/bench"))["result"]
     names = [r["structure"] for r in res["complexity"]]
-    assert "Segment tree (lazy, max/min)" in names and "B+ tree (order 4)" in names
+    assert "Segment tree (lazy, max/min)" in names and "Hash table (double hashing / linear probing)" in names
     for row in res["complexity"]:
         assert row["file"].startswith("core/") and row["operations"]
     if res["bench"] is not None:
-        assert {b["id"] for b in res["bench"]["benchmarks"]} >= {"hash", "avl", "segment", "fenwick"}
+        assert {b["id"] for b in res["bench"]["benchmarks"]} >= {"hash", "bst", "segment", "heap"}
 
 
 def test_edge_case_endpoints():

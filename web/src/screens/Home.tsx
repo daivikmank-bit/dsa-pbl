@@ -68,7 +68,7 @@ export default function Home() {
           <h1>Every berth.<br />Every segment.<br /><span className="accent">Accounted for.</span></h1>
           <p>
             A reservation engine that books a berth for exactly the stretch you travel, then lets the next
-            passenger have the rest. Search runs on a trie and Dijkstra; seats on a segment tree.
+            passenger have the rest. Search runs on a binary search tree and BFS; seats on a segment tree.
           </p>
         </motion.div>
         <motion.div className="hero-train" style={{ x: trainX }} aria-hidden>
@@ -125,7 +125,7 @@ export default function Home() {
         </div>
         <RailMap height={620} labels="key" onStation={pickOnMap}
           endpoints={[from?.code, to?.code].filter(Boolean) as string[]}
-          caption="Schematic outline; station positions from their coordinates." />
+          caption="Outline: Survey of India boundary (DataMeet, simplified); stations placed by their coordinates." />
       </section>
 
       {cases.length > 0 && (

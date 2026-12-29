@@ -47,7 +47,7 @@ function TokenStream({ prev, cur, fair }: { prev?: TatkalFrame; cur: TatkalFrame
             )
           })}
         </AnimatePresence>
-        <span className={`gate ${fair ? '' : 'open'}`}>{fair ? 'Deque rate limiter' : 'No limiter'}</span>
+        <span className={`gate ${fair ? '' : 'open'}`}>{fair ? 'Queue rate limiter' : 'No limiter'}</span>
       </div>
       <div className="tiny muted">+{fmt(dU)} passenger · +{fmt(dB)} bot requests · <span className="rej-t">{fmt(dR)} rejected</span> · one dot ≈ {per} request{per > 1 ? 's' : ''}</div>
     </div>
@@ -85,7 +85,7 @@ function Ring({ ring }: { ring: NonNullable<TatkalFrame['ring']> }) {
 function Limiter({ f }: { f: NonNullable<TatkalFrame['last_flag']> }) {
   return (
     <div className="limiter">
-      <div className="upper muted">Last flag · sliding-window deque</div>
+      <div className="upper muted">Last flag · sliding-window queue (circular linked list)</div>
       <div className="small">Client <b className="mono">{f.client}</b> sent {f.times.length + 1} requests inside {f.window_ms} ms (limit {f.limit}){f.smart ? ' · smart bot' : ''}</div>
       <div className="cells">
         {f.times.map((t, k) => <span key={k} className="cell wide"><small>{k}</small>{t}</span>)}
@@ -119,7 +119,7 @@ function Arena({ mode, run, k }: { mode: Mode; run: Run; k: number }) {
           <h2>{fair ? 'Fair queue' : 'Random race'}</h2>
           <p className="tiny muted">
             {fair
-              ? 'Deque rate limiter drops floods · one circular-queue token per person · served first come, first served.'
+              ? 'Sliding-window queue drops floods · one token per person in the circular-linked-list queue · served first come, first served.'
               : 'Simplified experimental model: every request competes, random winners each 100 ms tick. Not a verified reconstruction of IRCTC\'s actual infrastructure.'}
           </p>
         </div>
@@ -151,7 +151,7 @@ function Arena({ mode, run, k }: { mode: Mode; run: Run; k: number }) {
         <div><dt>Requests rejected</dt><dd className="num">{fmt(f.rejected)}</dd></div>
         <div><dt>Sample passenger</dt><dd className="num">{f.sample_booked ? 'booked' : f.sample_position != null ? `#${fmt(f.sample_position)} in queue` : `${f.sample_tries} tries`}</dd></div>
         <div><dt>Mean wait</dt><dd className="num">{done ? `${fmt(r.wait_ms.mean)} ms` : '…'}</dd></div>
-        <div><dt>Order fairness</dt><dd className="num" title="1 − out-of-order pairs / all pairs, counted by merge sort">{done && r.order_fairness != null ? r.order_fairness.toFixed(3) : '…'}</dd></div>
+        <div><dt>Order fairness</dt><dd className="num" title="1 − out-of-order pairs / all pairs, counted pair by pair">{done && r.order_fairness != null ? r.order_fairness.toFixed(3) : '…'}</dd></div>
         <div><dt>Bot share</dt><dd className="num">{done ? `${Math.round(r.bot_share * 100)}%` : '…'}</dd></div>
       </dl>
     </section>
@@ -290,7 +290,7 @@ export default function TatkalArena() {
                   ['Sold out at', (r: TatkalResult) => (r.sold_out_at_ms == null ? 'not sold out' : clock(r.sold_out_at_ms))],
                   ['Median / p90 wait', (r: TatkalResult) => `${fmt(r.wait_ms.median)} / ${fmt(r.wait_ms.p90)} ms`],
                   ['Order fairness (1 = first come, first served)', (r: TatkalResult) => (r.order_fairness ?? 0).toFixed(3)],
-                  ['Out-of-order pairs (merge-sort count)', (r: TatkalResult) => fmt(r.out_of_order_pairs)],
+                  ['Out-of-order pairs', (r: TatkalResult) => fmt(r.out_of_order_pairs)],
                 ] as [string, (r: TatkalResult) => string][]).map(([label, get]) => (
                   <tr key={label}><td>{label}</td><td className="r num">{get(runs.race!.result)}</td><td className="r num">{get(runs.fair!.result)}</td></tr>
                 ))}

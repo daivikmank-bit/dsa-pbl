@@ -11,22 +11,15 @@ function convert(raw: Raw, kind: string): TNode | null {
   const kids = ((raw.children as Raw[]) ?? []).map((c) => convert(c, kind)).filter(Boolean) as TNode[]
   const id = String(raw.id ?? raw.label)
   switch (kind) {
-    case 'bplus':
-      return { id, label: (raw.keys as unknown[]).map(String).join(' | ') || '∅', children: kids, flags: raw.leaf ? ['leaf'] : [] }
     case 'segment':
       return { id, label: String(raw.label), sub: `max ${raw.max}${raw.lazy ? ` +${raw.lazy}` : ''}`, children: kids }
-    case 'avl':
-      return { id: String(raw.label), label: String(raw.label), sub: `bal ${raw.balance}`, children: kids }
     case 'bst':
+    case 'binary':
       return { id: String(raw.label), label: String(raw.label), children: kids }
     case 'expression':
       return { id, label: String(raw.label), sub: raw.value == null ? undefined : String(Math.round(Number(raw.value) * 100) / 100), children: kids }
-    case 'trie':
-      return { id, label: String(raw.label), children: kids, flags: raw.terminal ? ['end'] : [] }
     case 'nary':
       return { id, label: String(raw.label), sub: `${raw.count}`, children: kids }
-    case 'interval':
-      return { id, label: String(raw.label), sub: `max ${raw.max_hi}`, children: kids }
     default:
       return { id, label: String(raw.label ?? raw.id), children: kids }
   }
@@ -49,7 +42,7 @@ export default function TreeView({ snap, step }: { snap: Record<string, unknown>
   // Space columns by the longest (truncated) label so neighbours never overlap.
   let longest = 0
   for (const p of placed) longest = Math.max(longest, Math.min(14, p.node.label.length))
-  const dx = Math.max(kind === 'bplus' ? 70 : kind === 'nary' ? 90 : 46, longest * 7 + 18)
+  const dx = Math.max(kind === 'nary' ? 90 : 46, longest * 7 + 18)
   const dy = 58
   const W = width * dx + 20
   rootX.current = placed[0].x * dx + 10 + dx / 2
@@ -80,7 +73,7 @@ export default function TreeView({ snap, step }: { snap: Record<string, unknown>
             return (
               <g key={`n${p.node.id}-${p.x}`} transform={`translate(${p.x * dx + 10 + dx / 2}, ${p.y * dy + 16})`}
                 className={`tnode ${isHot ? 'hot' : ''} ${onPath ? 'path' : ''} ${p.node.flags?.join(' ') ?? ''}`}>
-                <rect x={-w / 2} y={-11} width={w} height={22} rx={kind === 'bplus' ? 3 : 11} />
+                <rect x={-w / 2} y={-11} width={w} height={22} rx={11} />
                 <text textAnchor="middle" y={4}>{p.node.label.length > 14 ? p.node.label.slice(0, 13) + '…' : p.node.label}</text>
                 {p.node.sub && <text textAnchor="middle" y={22} className="sub">{p.node.sub}</text>}
                 <title>{p.node.label}</title>

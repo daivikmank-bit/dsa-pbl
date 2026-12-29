@@ -6,7 +6,6 @@ from hypothesis import given, strategies as st
 
 from core.binary_heap import HeapEmpty, MaxHeap, MinHeap
 from core.hash_table import HashTable, make_pnr, rf_hash
-from core.indexed_pq import IndexedPriorityQueue, PQEmpty
 from core.tracer import Tracer
 
 
@@ -95,50 +94,6 @@ def test_heap_random_10k_vs_naive():
     h.check_invariants()
 
 
-# ---------------------------------------------------------------- indexed PQ
-def test_indexed_pq_update_both_ways():
-    pq = IndexedPriorityQueue()
-    for name, p in [("NDLS", 0), ("BPL", 700), ("PUNE", 1500), ("SBC", 2400)]:
-        pq.push(name, p)
-    pq.update("SBC", 100)      # decrease
-    pq.update("BPL", 2000)     # increase
-    pq.check_invariants()
-    assert "SBC" in pq and pq.priority_of("SBC") == 100
-    assert [pq.pop()[0] for _ in range(4)] == ["NDLS", "SBC", "PUNE", "BPL"]
-    with pytest.raises(PQEmpty):
-        pq.pop()
-    with pytest.raises(KeyError):
-        pq.update("NDLS", 1)
-
-
-def test_indexed_pq_ties_are_fifo():
-    pq = IndexedPriorityQueue()
-    for x in "abcde":
-        pq.push(x, 1)
-    assert "".join(pq.pop()[0] for _ in range(5)) == "abcde"
-
-
-def test_indexed_pq_random_vs_naive():
-    rnd = random.Random(6)
-    pq, naive = IndexedPriorityQueue(), {}
-    for step in range(5000):
-        r = rnd.random()
-        if r < 0.4:
-            k = rnd.randrange(300)
-            p = rnd.randrange(1000)
-            pq.push_or_update(k, p); naive[k] = p
-        elif r < 0.7 and naive:
-            k = rnd.choice(list(naive))
-            p = rnd.randrange(1000)
-            pq.update(k, p); naive[k] = p
-        elif naive:
-            item, p = pq.pop()
-            assert p == min(naive.values()) and naive.pop(item) == p
-        if step % 500 == 0:
-            pq.check_invariants()
-    pq.check_invariants()
-
-
 # ---------------------------------------------------------------- hash table
 def test_hash_table_put_get_delete_resize():
     h = HashTable()
@@ -210,4 +165,4 @@ def test_hash_snapshot_is_json():
     json.dumps(snap)
     assert snap["size"] == 20
     focus = h.snapshot(focus_key="7")
-    assert "7" in focus["buckets"][0]["chain"]
+    assert focus["slots"][-1]["key"] == "7" and focus["probe_path"] == [s["index"] for s in focus["slots"]]

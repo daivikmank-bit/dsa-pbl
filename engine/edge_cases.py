@@ -69,7 +69,7 @@ CASES = [
                    "(Bhopal→Bhusaval), who both fit, are never confirmed and the berth travels empty.",
         "fix": "Segment-wise promotion: each waiting passenger is tried against the freed segments. WL 1 keeps "
                "their place; WL 2 and WL 3 share the freed berth one after the other.",
-        "structures": ["Linked queue (waitlist)", "Max-heap (quota)", "Segment tree"],
+        "structures": ["Queue on a circular linked list (waitlist)", "Priority queue: max-heap (quota)", "Segment tree"],
         "screen": "pnr",
     },
     {
@@ -96,27 +96,29 @@ CASES = [
         "title": "Tatkal at 10:00: bots take most of the seats",
         "problem": "10,000 people and 200 bots click at 10:00:00 for 400 seats. If every request competes, bots "
                    "that fire many requests a second win most seats.",
-        "fix": "A deque sliding window flags anyone over 4 requests a second; a circular-queue waiting room "
-               "gives each person one token, first come first served; an event min-heap drives the clock.",
-        "structures": ["Deque (rate limiter)", "Circular queue", "Min-heap (events)"],
+        "fix": "A sliding window of timestamps (a queue on a circular linked list) flags anyone over 4 requests "
+               "a second; a waiting room, also a circular-linked-list queue, gives each person one token, first "
+               "come first served; an event priority queue (min-heap) drives the clock.",
+        "structures": ["Circular linked list queue (rate limiter)", "Circular linked list queue (waiting room)",
+                       "Priority queue: min-heap (events)"],
         "screen": "tatkal",
     },
     {
         "id": "station-typo",
         "title": "One typo and the station can't be found",
         "problem": "Typing \"Bengalru\" (a missing u) matches no station name, so the passenger sees nothing.",
-        "fix": "The trie walks the prefix; when nothing matches it searches with one edit allowed and suggests "
-               "KSR Bengaluru City (SBC).",
-        "structures": ["Trie"],
+        "fix": "Station names sit in a binary search tree. A prefix is a key range, found by one in-order walk; "
+               "when nothing matches, an in-order scan allows one edit and suggests KSR Bengaluru City (SBC).",
+        "structures": ["Binary search tree"],
         "screen": "search",
     },
     {
         "id": "no-direct-train",
         "title": "\"No trains found\" when a two-train journey exists",
         "problem": "No train runs Amritsar→Mysuru directly, so a direct-only search shows nothing.",
-        "fix": "The ride graph has an edge for every train ride between two stops. Dijkstra (with a priority "
-               "queue) finds the fastest connection; BFS finds the fewest changes.",
-        "structures": ["Graph", "Dijkstra", "BFS"],
+        "fix": "The ride graph has an edge for every train ride between two stops. Breadth-first search, with "
+               "a queue on a circular linked list, finds the connection with the fewest changes.",
+        "structures": ["Graph", "BFS", "Circular linked list queue"],
         "screen": "results",
     },
 ]
@@ -407,7 +409,7 @@ class EdgeCaseService:
             "setup": [f"The passenger types \"{q}\"."],
             "simple": {"outcome": f"Plain prefix match over {len(names)} station names: {len(plain)} results.",
                        "metrics": [["Matches", len(plain)]]},
-            "railfix": {"outcome": f"No prefix matches, so the trie allows one edit: {', '.join(found)}.",
+            "railfix": {"outcome": f"No prefix matches, so the BST scan allows one edit: {', '.join(found)}.",
                         "metrics": [["Matches", len(found)], ["Mode", res["mode"]]]},
             "links": [{"label": "Try it on Search", "to": "/search"}],
             "inspector": [insp],
@@ -417,18 +419,17 @@ class EdgeCaseService:
     def _no_direct_train(self, date):
         d = self._date(0).isoformat()
         direct, _ = self.sys.search.direct_trains("ASR", "MYS", d, with_availability=False)
-        fast, insp = self.sys.search.connecting_routes("ASR", "MYS", "fastest")
-        few, insp2 = self.sys.search.connecting_routes("ASR", "MYS", "fewest_changes")
-        legs = " → ".join(f"{l['train']} {l['from']}→{l['to']}" for l in fast["legs"])
+        few, insp = self.sys.search.connecting_routes("ASR", "MYS", "fewest_changes")
+        legs = " → ".join(f"{l['train']} {l['from']}→{l['to']}" for l in few["legs"])
         return {
             "setup": ["Amritsar (ASR) to Mysuru (MYS)."],
             "simple": {"outcome": f"Direct trains only: {len(direct)} found. \"No trains found.\"",
                        "metrics": [["Options shown", len(direct)]]},
-            "railfix": {"outcome": f"Fastest: {legs} ({fast['ride_time']}, {fast['changes']} change"
-                                   f"{'' if fast['changes'] == 1 else 's'}). Fewest changes: {few['changes']}.",
-                        "metrics": [["Options shown", 2], ["Fastest ride time", fast["ride_time"]],
-                                    ["Fewest changes", few["changes"]]]},
+            "railfix": {"outcome": f"Fewest changes: {legs} ({few['ride_time']}, {few['changes']} change"
+                                   f"{'' if few['changes'] == 1 else 's'}).",
+                        "metrics": [["Options shown", 1], ["Ride time", few["ride_time"]],
+                                    ["Changes", few["changes"]]]},
             "links": [{"label": "See it on Results", "to": f"/results?from=ASR&to=MYS&date={d}"}],
-            "inspector": [insp, insp2],
+            "inspector": [insp],
         }
 

@@ -1,14 +1,24 @@
-"""HashTable: separate chaining, power-of-two buckets, resize at load factor 0.75.
+"""HashTable: open addressing with double hashing (default) or linear probing.
 
-The hash function is written here (FNV-1a for strings, a 64-bit mixer for
+Every key lives in one slot of a power-of-two array. A key's probe sequence is
+
+    linear:  i_k = (h1 + k) mod m
+    double:  i_k = (h1 + k * h2) mod m,   h2 = second hash forced odd
+
+An odd step is coprime with a power-of-two m, so double hashing visits every
+slot. Deleting leaves a tombstone, so later keys on the same probe sequence
+are still found; tombstones are dropped when the table is rebuilt. The table
+doubles when (keys + tombstones) / m passes 0.6.
+
+The hash functions are written here (FNV-1a for strings, a 64-bit mixer for
 ints, combined for tuples) so the demo can show exactly where a PNR lands.
 
 | Method              | Average | Worst |
 | ------------------- | ------- | ----- |
 | put / get / delete  | O(1)    | O(n)  |
 | resize (amortised)  | O(1)    | O(n)  |
-| items / keys        | O(n + m) for m buckets |
-Space: O(n + m).
+| items / keys        | O(m) for m slots |
+Space: O(m), m < 2 / 0.6 * n after a resize.
 """
 
 from core.tracer import tracer_or_null
@@ -16,7 +26,8 @@ from core.tracer import tracer_or_null
 MASK64 = (1 << 64) - 1
 FNV_OFFSET = 0xCBF29CE484222325
 FNV_PRIME = 0x100000001B3
-MAX_LOAD = 0.75
+MAX_LOAD = 0.6
+PROBING = ("double", "linear")
 
 
 def fnv1a(text):
@@ -65,109 +76,137 @@ def make_pnr(train_number, date_mmdd, counter):
     return f"{h3:03d}{date_mmdd}{counter:03d}"
 
 
-class _Entry:
-    __slots__ = ("key", "value", "next")
+_EMPTY = None
 
-    def __init__(self, key, value, nxt):
-        self.key = key
-        self.value = value
-        self.next = nxt
+
+class _Tombstone:
+    __slots__ = ()
+
+    def __repr__(self):
+        return "<deleted>"
+
+
+_DELETED = _Tombstone()
+
+
+def second_hash(h):
+    """Step for double hashing: a different mix of the same 64-bit hash, made odd."""
+    return mix64(h ^ 0x9E3779B97F4A7C15) | 1
 
 
 class HashTable:
-    def __init__(self, capacity=8, tracer=None):
+    def __init__(self, capacity=8, probing="double", tracer=None):
+        if probing not in PROBING:
+            raise ValueError(f"probing must be one of {PROBING}")
         cap = 8
         while cap < capacity:
             cap *= 2
-        self._buckets = [None] * cap
+        self.probing = probing
+        self._keys = [_EMPTY] * cap
+        self._values = [None] * cap
         self._size = 0
+        self._tombstones = 0
         self.resizes = 0
         self.tracer = tracer_or_null(tracer)
 
-    def _index(self, key, cap=None):
-        return rf_hash(key) & ((cap or len(self._buckets)) - 1)
+    # probing ---------------------------------------------------------------------
+    def _probe(self, key, cap=None):
+        """Yield the slots of key's probe sequence: h1, h1 + h2, h1 + 2*h2, ... (mod m)."""
+        m = cap or len(self._keys)
+        h = rf_hash(key)
+        i = h & (m - 1)
+        step = 1 if self.probing == "linear" else second_hash(h) & (m - 1)
+        for _ in range(m):
+            yield i
+            i = (i + step) & (m - 1)
+
+    def _locate(self, key, trace=True):
+        """(slot holding key or -1, first free slot seen or -1, probes)."""
+        free, probes = -1, 0
+        for i in self._probe(key):
+            probes += 1
+            k = self._keys[i]
+            if trace:
+                self.tracer.count("probes")
+                self.tracer.step("probe", slot=i, key=str(key), found=None if k is _EMPTY else str(k))
+            if k is _EMPTY:
+                return -1, (free if free >= 0 else i), probes
+            if k is _DELETED:
+                if free < 0:
+                    free = i
+            elif k == key:
+                return i, free, probes
+        return -1, free, probes
 
     def load_factor(self):
-        return self._size / len(self._buckets)
+        return self._size / len(self._keys)
 
     def _resize(self, new_cap):
-        old = self._buckets
-        self._buckets = [None] * new_cap
-        for head in old:
-            e = head
-            while e is not None:
-                nxt = e.next
-                i = self._index(e.key)
-                e.next = self._buckets[i]
-                self._buckets[i] = e
-                e = nxt
+        old = [(k, v) for k, v in zip(self._keys, self._values) if k is not _EMPTY and k is not _DELETED]
+        self._keys = [_EMPTY] * new_cap
+        self._values = [None] * new_cap
+        self._size = self._tombstones = 0
+        for k, v in old:
+            for i in self._probe(k):
+                if self._keys[i] is _EMPTY:
+                    self._keys[i], self._values[i] = k, v
+                    self._size += 1
+                    break
         self.resizes += 1
         self.tracer.step("resize", capacity=new_cap)
 
+    # operations --------------------------------------------------------------------
     def put(self, key, value):
         """Insert or overwrite. O(1) average."""
-        i = self._index(key)
-        self.tracer.step("hash", key=str(key), bucket=i)
-        e, depth = self._buckets[i], 0
-        while e is not None:
-            self.tracer.count("probes")
-            if e.key == key:
-                e.value = value
-                self.tracer.step("update", bucket=i, depth=depth)
-                return
-            e, depth = e.next, depth + 1
-        self._buckets[i] = _Entry(key, value, self._buckets[i])
+        rf_hash(key)                       # reject unhashable keys before touching the table
+        self.tracer.step("hash", key=str(key), slot=next(self._probe(key)), probing=self.probing)
+        at, free, probes = self._locate(key)
+        if at >= 0:
+            self._values[at] = value
+            self.tracer.step("update", slot=at, probes=probes)
+            return
+        if self._keys[free] is _DELETED:
+            self._tombstones -= 1
+        self._keys[free], self._values[free] = key, value
         self._size += 1
-        self.tracer.step("insert", bucket=i, chain=depth + 1)
-        if self.load_factor() > MAX_LOAD:
-            self._resize(len(self._buckets) * 2)
+        self.tracer.step("insert", slot=free, probes=probes)
+        if (self._size + self._tombstones) / len(self._keys) > MAX_LOAD:
+            self._resize(len(self._keys) * 2)
 
     def _find(self, key):
-        i = self._index(key)
-        self.tracer.step("hash", key=str(key), bucket=i)
-        e, depth = self._buckets[i], 0
-        while e is not None:
-            self.tracer.count("probes")
-            self.tracer.step("probe", bucket=i, depth=depth, key=str(e.key))
-            if e.key == key:
-                return e
-            e, depth = e.next, depth + 1
-        return None
+        self.tracer.step("hash", key=str(key), slot=next(self._probe(key)), probing=self.probing)
+        return self._locate(key)[0]
 
     def get(self, key, default=None):
         """O(1) average."""
-        e = self._find(key)
-        return default if e is None else e.value
+        i = self._find(key)
+        return default if i < 0 else self._values[i]
 
     def contains(self, key):
-        return self._find(key) is not None
+        return self._find(key) >= 0
 
     __contains__ = contains
 
     def __getitem__(self, key):
-        e = self._find(key)
-        if e is None:
+        i = self._find(key)
+        if i < 0:
             raise KeyError(key)
-        return e.value
+        return self._values[i]
 
     def __setitem__(self, key, value):
         self.put(key, value)
 
     def delete(self, key):
-        """Remove key; returns its value or raises KeyError. O(1) average."""
-        i = self._index(key)
-        prev, e = None, self._buckets[i]
-        while e is not None:
-            if e.key == key:
-                if prev is None:
-                    self._buckets[i] = e.next
-                else:
-                    prev.next = e.next
-                self._size -= 1
-                self.tracer.step("delete", key=str(key), bucket=i)
-                return e.value
-            prev, e = e, e.next
-        raise KeyError(key)
+        """Remove key, leaving a tombstone; returns its value or raises KeyError. O(1) average."""
+        i = self._locate(key, trace=False)[0]
+        if i < 0:
+            raise KeyError(key)
+        value = self._values[i]
+        self._keys[i], self._values[i] = _DELETED, None
+        self._size -= 1
+        self._tombstones += 1
+        self.tracer.step("delete", key=str(key), slot=i)
+        return value
 
     def pop(self, key, default=None):
         try:
@@ -177,19 +216,17 @@ class HashTable:
 
     def setdefault(self, key, factory):
         """Get key, creating it with factory() if missing."""
-        e = self._find(key)
-        if e is not None:
-            return e.value
+        i = self._find(key)
+        if i >= 0:
+            return self._values[i]
         v = factory()
         self.put(key, v)
         return v
 
     def items(self):
-        for head in self._buckets:
-            e = head
-            while e is not None:
-                yield e.key, e.value
-                e = e.next
+        for k, v in zip(self._keys, self._values):
+            if k is not _EMPTY and k is not _DELETED:
+                yield k, v
 
     def keys(self):
         for k, _ in self.items():
@@ -206,45 +243,49 @@ class HashTable:
         return self._size
 
     def bucket_count(self):
-        return len(self._buckets)
+        return len(self._keys)
 
-    def chain_of(self, key):
-        """Keys in the bucket ``key`` hashes to (for the Inspector)."""
-        i = self._index(key)
-        out, e = [], self._buckets[i]
-        while e is not None:
-            out.append(str(e.key))
-            e = e.next
-        return i, out
+    def probe_path(self, key):
+        """The slots key's lookup visits, in order (for the Inspector)."""
+        path = []
+        for i in self._probe(key):
+            path.append(i)
+            k = self._keys[i]
+            if k is _EMPTY or (k is not _DELETED and k == key):
+                break
+        return path
 
-    def longest_chain(self):
+    def longest_probe(self):
+        """Most probes any stored key needs to be found."""
         best = 0
-        for head in self._buckets:
-            n, e = 0, head
-            while e is not None:
-                n, e = n + 1, e.next
-            best = max(best, n)
+        for k in self.keys():
+            n = len(self.probe_path(k))
+            if n > best:
+                best = n
         return best
 
-    def snapshot(self, max_buckets=64, focus_key=None):
-        buckets = []
+    def snapshot(self, max_slots=64, focus_key=None):
+        cap = len(self._keys)
         if focus_key is not None:
-            i, chain = self.chain_of(focus_key)
-            buckets.append({"index": i, "chain": chain})
+            path = self.probe_path(focus_key)
+            shown = path[:max_slots]
         else:
-            for i, head in enumerate(self._buckets):
-                if len(buckets) >= max_buckets:
-                    break
-                chain, e = [], head
-                while e is not None:
-                    chain.append(str(e.key))
-                    e = e.next
-                buckets.append({"index": i, "chain": chain})
+            path = []
+            shown = list(range(cap if cap < max_slots else max_slots))
+        slots = []
+        for i in shown:
+            k = self._keys[i]
+            slots.append({"index": i,
+                          "key": None if k is _EMPTY else ("<deleted>" if k is _DELETED else str(k)),
+                          "state": "empty" if k is _EMPTY else ("deleted" if k is _DELETED else "used")})
         return {
             "type": "hash_table",
+            "probing": self.probing,
             "size": self._size,
-            "capacity": len(self._buckets),
+            "capacity": cap,
+            "tombstones": self._tombstones,
             "load_factor": round(self.load_factor(), 3),
-            "longest_chain": self.longest_chain(),
-            "buckets": buckets,
+            "longest_probe": self.longest_probe() if cap <= 4096 else None,
+            "probe_path": path,
+            "slots": slots,
         }

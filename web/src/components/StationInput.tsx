@@ -11,36 +11,29 @@ interface Props {
   autoFocus?: boolean
 }
 
-/** The trie walk the backend traced for the last keystroke: one chip per node followed. */
-function TrieTrail({ p }: { p: InspectorPayload }) {
-  // the backend traces the walk twice (count, then collect); show the first pass and its outcome
-  const steps: InspectorStep[] = []
-  for (const s of p.steps) {
-    if (s.op === 'collect' || s.op === 'miss') { steps.push(s); break }
-    steps.push(s)
-  }
-  const end = steps[steps.length - 1]
-  const visits = p.counters?.visits
+/** What the station BST did for the last keystroke: the keys it visited in order, and its counters. */
+function BstTrail({ p }: { p: InspectorPayload }) {
+  const keys = p.steps.filter((s: InspectorStep) => s.op === 'visit').map((s) => String(s.key))
+  const c = p.counters ?? {}
   return (
-    <div className="trie-trail" aria-label="Trie traversal for this prefix">
-      <span className="trail-label">Trie</span>
-      <span className="trail-node root">·</span>
-      {steps.filter((s) => s.op === 'follow' || s.op === 'miss').map((s, k) => (
-        <motion.span key={`${k}-${String(s.char)}-${s.op}`} className={`trail-node ${s.op}`}
-          initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: k * 0.07 }}>
-          {String(s.char) === ' ' ? '␣' : String(s.char)}
+    <div className="trie-trail" aria-label="BST walk for this prefix">
+      <span className="trail-label">BST</span>
+      {keys.slice(0, 8).map((k, n) => (
+        <motion.span key={`${n}-${k}`} className="trail-node follow"
+          initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: n * 0.07 }}>
+          {k}
         </motion.span>
       ))}
       <span className="trail-out">
-        {end?.op === 'collect' ? `${end.found} under this node` : end?.op === 'miss' ? 'no such branch: fuzzy search' : ''}
-        {visits !== undefined && <> · {visits} visits</>}
-        {p.counters?.pruned ? <> · {p.counters.pruned} pruned</> : null}
+        {keys.length > 0 ? `${keys.length} in the key range` : 'no key in range: fuzzy in-order scan'}
+        {c.comparisons !== undefined && <> · {c.comparisons} comparisons</>}
+        {c.visits !== undefined && <> · {c.visits} visits</>}
       </span>
     </div>
   )
 }
 
-// Autocomplete backed by the trie: prefix search, one-typo fuzzy fallback.
+// Autocomplete backed by a BST of station names: prefix search as a key range, one-typo fuzzy fallback.
 export default function StationInput({ label, value, onChange, autoFocus }: Props) {
   const [text, setText] = useState(value ? `${value.name} (${value.code})` : '')
   const [options, setOptions] = useState<Suggestion[]>([])
@@ -124,7 +117,7 @@ export default function StationInput({ label, value, onChange, autoFocus }: Prop
         />
         {value && <span className="si-code mono" aria-hidden>{value.code}</span>}
         </div>
-        {dev && trace && <TrieTrail p={trace} />}
+        {dev && trace && <BstTrail p={trace} />}
         <AnimatePresence>
           {open && (options.length > 0 || mode === 'fuzzy') && (
             <motion.ul id={`${id}-list`} className="suggestions" role="listbox"

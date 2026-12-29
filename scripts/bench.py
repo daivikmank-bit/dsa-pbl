@@ -26,15 +26,11 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from core.avl_tree import AVLTree  # noqa: E402
-from core.binary_heap import MinHeap  # noqa: E402
-from core.bplus_tree import BPlusTree  # noqa: E402
+from core.binary_heap import MinHeap, heap_sort  # noqa: E402
 from core.bst import BST  # noqa: E402
-from core.fenwick_tree import FenwickTree  # noqa: E402
+from core.circular_queue import CircularLinkedQueue  # noqa: E402
 from core.hash_table import HashTable  # noqa: E402
 from core.segment_tree import SegmentTree  # noqa: E402
-from core.sorting import merge_sort  # noqa: E402
-from core.trie import Trie  # noqa: E402
 from engine.complexity import rows as complexity_rows  # noqa: E402
 
 SIZES = [1_000, 10_000, 100_000]
@@ -89,7 +85,7 @@ def scan_prefix(words, p, k=8):
     for w in words:
         if w.startswith(p):
             out.append(w)
-    return merge_sort(out)[:k]
+    return heap_sort(out)[:k]
 
 
 def insertion_sort(a):
@@ -118,10 +114,21 @@ def bench_hash(n, q, rng):
     return build, per_op_us(ms, q), per_op_us(nms, nq)
 
 
-def bench_avl(n, q, rng):
+def bench_hash_linear(n, q, rng):
+    keys = [rng.randrange(10**10) for _ in range(n)]
+    looks = [keys[rng.randrange(n)] for _ in range(q)]
+    h = HashTable(probing="linear")
+    build, _ = clock(lambda: [h.put(k, i) for i, k in enumerate(keys)])
+    ms, _ = clock(lambda: [h.get(x) for x in looks])
+    nq = max(20, q // 10)
+    nms, _ = clock(lambda: [scan_find(keys, x) for x in looks[:nq]])
+    return build, per_op_us(ms, q), per_op_us(nms, nq)
+
+
+def bench_bst(n, q, rng):
     keys = [rng.randrange(10**9) for _ in range(n)]
     looks = [keys[rng.randrange(n)] for _ in range(q)]
-    t = AVLTree()
+    t = BST()
     build, _ = clock(lambda: [t.insert(k) for k in keys])
     ms, _ = clock(lambda: [t.search(x) for x in looks])
     nq = max(20, q // 10)
@@ -142,13 +149,31 @@ def bench_heap(n, q, rng):
     return build, per_op_us(ms, q), per_op_us(nms, nq)
 
 
-def bench_bplus(n, q, rng):
+def bench_queue(n, q, rng):
+    """Queue of n items: dequeue one, enqueue one (the waitlist / waiting room)."""
+    cq = CircularLinkedQueue()
+    build, _ = clock(lambda: [cq.enqueue(i) for i in range(n)])
+    ms, _ = clock(lambda: [cq.enqueue(cq.dequeue()) for _ in range(q)])
+    a = list(range(n))
+    nq = max(20, q // 10)
+
+    def naive():
+        for _ in range(nq):
+            x = a[0]
+            for i in range(1, len(a)):   # shift everything left, as list.pop(0) does
+                a[i - 1] = a[i]
+            a[-1] = x
+    nms, _ = clock(naive)
+    return build, per_op_us(ms, q), per_op_us(nms, nq)
+
+
+def bench_bst_range(n, q, rng):
     keys = [rng.randrange(10**9) for _ in range(n)]
     span = 10**9 // n * 20          # about 20 keys in each range
     los = [rng.randrange(10**9 - span) for _ in range(q)]
-    t = BPlusTree(order=4)
+    t = BST()
     build, _ = clock(lambda: [t.insert(k) for k in keys])
-    ms, _ = clock(lambda: [t.range_query(lo, lo + span) for lo in los])
+    ms, _ = clock(lambda: [t.range(lo, lo + span) for lo in los])
     nq = max(20, q // 10)
     nms, _ = clock(lambda: [scan_range(keys, lo, lo + span) for lo in los[:nq]])
     return build, per_op_us(ms, q), per_op_us(nms, nq)
@@ -186,40 +211,13 @@ def bench_segment(n, q, rng):
     return build, per_op_us(ms, q), per_op_us(nms, nq)
 
 
-def bench_fenwick(n, q, rng):
-    vals = [rng.randrange(1000) for _ in range(n)]
-    idx = [rng.randrange(n) for _ in range(q)]
-    build, ft = clock(lambda: FenwickTree(n, vals))
-
-    def ops():
-        for k, i in enumerate(idx):
-            if k % 2:
-                ft.update(i, 5)
-            else:
-                ft.prefix_sum(i)
-    ms, _ = clock(ops)
-    arr = vals[:]
-    nq = max(20, q // 10)
-
-    def naive():
-        for k, i in enumerate(idx[:nq]):
-            if k % 2:
-                arr[i] += 5
-            else:
-                s = 0
-                for j in range(i + 1):
-                    s += arr[j]
-    nms, _ = clock(naive)
-    return build, per_op_us(ms, q), per_op_us(nms, nq)
-
-
-def bench_trie(n, q, rng):
+def bench_prefix(n, q, rng):
     letters = "abcdefghijklmnopqrstuvwxyz"
     words = ["".join(letters[rng.randrange(26)] for _ in range(rng.randrange(5, 10))) for _ in range(n)]
     prefixes = [words[rng.randrange(n)][:3] for _ in range(q)]
-    t = Trie()
-    build, _ = clock(lambda: [t.insert(w) for w in words])
-    ms, _ = clock(lambda: [t.starts_with(p, k=8) for p in prefixes])
+    t = BST()
+    build, _ = clock(lambda: [t.insert(w, w) for w in words])
+    ms, _ = clock(lambda: [t.prefix(p, k=8) for p in prefixes])
     nq = max(20, q // 10)
     nms, _ = clock(lambda: [scan_prefix(words, p) for p in prefixes[:nq]])
     return build, per_op_us(ms, q), per_op_us(nms, nq)
@@ -228,7 +226,7 @@ def bench_trie(n, q, rng):
 def bench_sort(n, q, rng):
     """Here the 'operation' is the whole sort, reported per item."""
     vals = [rng.random() for _ in range(n)]
-    ms, _ = clock(lambda: merge_sort(vals))
+    ms, _ = clock(lambda: heap_sort(vals))
     naive = None
     if n <= 10_000:              # insertion sort at 100k would take minutes
         nms, _ = clock(lambda: insertion_sort(vals))
@@ -237,24 +235,26 @@ def bench_sort(n, q, rng):
 
 
 BENCHES = [
-    ("hash", "Hash table", "get(PNR)", "O(1) average", 0.0, bench_hash, "linear scan of a list", 1.0),
-    ("avl", "AVL tree", "search(train)", "O(log n)", 1.0, bench_avl, "linear scan of a list", 1.0),
-    ("heap", "Min-heap", "pop min + push", "O(log n)", 1.0, bench_heap, "scan list for the minimum", 1.0),
-    ("bplus", "B+ tree", "range query (about 20 keys)", "O(log n + k)", 1.0, bench_bplus,
+    ("hash", "Hash table (double hashing)", "get(PNR)", "O(1) average", 0.0, bench_hash, "linear scan of a list", 1.0),
+    ("hash_linear", "Hash table (linear probing)", "get(PNR)", "O(1) average", 0.0, bench_hash_linear,
+     "linear scan of a list", 1.0),
+    ("queue", "Queue (circular linked list)", "dequeue + enqueue", "O(1)", 0.0, bench_queue,
+     "array queue that shifts every item left", 1.0),
+    ("heap", "Priority queue (min-heap)", "pop min + push", "O(log n)", 1.0, bench_heap, "scan list for the minimum", 1.0),
+    ("bst", "Binary search tree", "search(key)", "O(log n) average", 1.0, bench_bst, "linear scan of a list", 1.0),
+    ("bst_range", "BST range", "range query (about 20 keys)", "O(log n + k)", 1.0, bench_bst_range,
      "scan every key", 1.0),
+    ("prefix", "BST prefix search", "prefix (3 letters, top 8)", "O(log n + k)", 1.0, bench_prefix,
+     "scan every word, then sort the matches", 1.0),
     ("segment", "Segment tree (lazy)", "range_add / query_max", "O(log n)", 1.0, bench_segment,
      "loop over the range", 1.0),
-    ("fenwick", "Fenwick tree", "update / prefix_sum", "O(log n)", 1.0, bench_fenwick,
-     "sum the prefix in a loop", 1.0),
-    ("trie", "Trie", "starts_with (3 letters, top 8)", "O(L + k)", 0.0, bench_trie,
-     "scan every word, then sort the matches", 1.0),
-    ("sort", "Merge sort", "sort, per item", "O(n log n) total", 1.0, bench_sort,
+    ("sort", "Heap sort", "sort, per item", "O(n log n) total", 1.0, bench_sort,
      "insertion sort (O(n²))", 1.0),
 ]
 NOTES = {
-    "trie": "k grows with n: random 3-letter prefixes have about 1.6 matching words at 10k and "
-            "about 6.7 at 100k, so the walk under the prefix visits more nodes. It still never "
-            "looks at words outside the prefix.",
+    "prefix": "k grows with n: random 3-letter prefixes have about 1.6 matching words at 10k and "
+              "about 6.7 at 100k. The walk still never looks at keys outside the prefix's range.",
+    "queue": "Flat: the circular list only touches the node after the tail, whatever the length.",
     "segment": "At 1k the plain loop is about as fast: random ranges are short and the tree "
                "pays for recursion. From 10k on the tree wins, by a margin that grows with n.",
     "sort": "Insertion sort at 100k would take minutes, so it is only run up to 10k.",
@@ -271,15 +271,15 @@ def expected_growth(lo, hi, log_power, n_power):
 
 
 def bench_sorted_inserts(sizes):
-    """AVL vs plain BST when keys arrive in order (the skewed-BST demo)."""
+    """Sorted keys into a BST: inserted in order (skewed) vs build_balanced (middle key first)."""
     out = []
     for n in sizes:
         keys = list(range(n))
-        avl, bst = AVLTree(), BST()
-        a_ms, _ = clock(lambda: [avl.insert(k) for k in keys])
+        bst = BST()
+        a_ms, balanced = clock(lambda: BST.build_balanced([(k, None) for k in keys]))
         b_ms, _ = clock(lambda: [bst.insert(k) for k in keys])
-        out.append({"n": n, "avl_ms": round(a_ms, 2), "bst_ms": round(b_ms, 2),
-                    "avl_height": avl.height(),
+        out.append({"n": n, "balanced_ms": round(a_ms, 2), "bst_ms": round(b_ms, 2),
+                    "balanced_height": balanced.height(),
                     "bst_height": bst.height()})
     return out
 
@@ -296,7 +296,7 @@ def run(sizes, q, seed=42, log=print):
                 + (f"   naive {naive_us:11.3f} us" if naive_us is not None else ""))
         lo, hi = rows[0], rows[-1]
         exp_s, exp_n = expected_growth(lo["n"], hi["n"], log_power, n_power)
-        if key == "sort":            # per-item merge sort grows like log n; naive like n
+        if key == "sort":            # per-item heap sort grows like log n; naive like n
             exp_s = round(math.log2(hi["n"]) / math.log2(lo["n"]), 2)
         naive_hi = next((r for r in reversed(rows) if r["naive_us"] is not None), None)
         results.append({
@@ -313,10 +313,10 @@ def run(sizes, q, seed=42, log=print):
                 "naive_expected": (round(naive_hi["n"] / lo["n"], 1) if naive_hi else exp_n),
             },
         })
-    log("  AVL vs BST, sorted inserts")
+    log("  BST: balanced build vs sorted inserts")
     sorted_rows = bench_sorted_inserts([s for s in SORTED_SIZES if s <= max(sizes) * 4])
     for r in sorted_rows:
-        log(f"    n={r['n']:>6,}  AVL {r['avl_ms']:8.1f} ms (h {r['avl_height']})"
+        log(f"    n={r['n']:>6,}  balanced {r['balanced_ms']:8.1f} ms (h {r['balanced_height']})"
             f"   BST {r['bst_ms']:9.1f} ms (h {r['bst_height']})")
     return {
         "generated": datetime.date.today().isoformat(),
@@ -368,14 +368,14 @@ def benchmarks_md(res):
         if b.get("note"):
             lines += [b["note"], ""]
     lines += [
-        "## AVL vs plain BST, keys inserted in sorted order",
+        "## BST with sorted keys: balanced build vs inserting in order",
         "",
-        "| n | AVL (ms) | AVL height | BST (ms) | BST height |",
+        "| n | balanced build (ms) | height | sorted inserts (ms) | height |",
         "| ---: | ---: | ---: | ---: | ---: |",
     ]
     for r in res["sorted_inserts"]:
-        lines.append(f"| {r['n']:,} | {fmt(r['avl_ms'])} | {r['avl_height']} | {fmt(r['bst_ms'])} | {r['bst_height']} |")
-    lines += ["", "Doubling n roughly doubles the AVL time (n log n) and quadruples the BST time (n²).", ""]
+        lines.append(f"| {r['n']:,} | {fmt(r['balanced_ms'])} | {r['balanced_height']} | {fmt(r['bst_ms'])} | {r['bst_height']} |")
+    lines += ["", "Doubling n roughly doubles the balanced build (n log n) and quadruples the sorted inserts (n²).", ""]
     return "\n".join(lines)
 
 
@@ -384,13 +384,14 @@ def complexity_md():
         "# RailFix: complexity table",
         "",
         "Every structure is hand-written in `core/` (no heapq, bisect, collections or built-in sorting).",
-        "n = items stored, k = items returned, L = word length, V/E = stations/tracks.",
+        "The lab programmes come first; the supporting structures follow.",
+        "n = items stored, k = items returned, h = tree height, t = tokens, V/E = stations/tracks.",
         "",
-        "| Structure | Used for | Operations (time) | Space |",
-        "| --- | --- | --- | --- |",
+        "| Structure | Lab | Used for | Operations (time) | Space |",
+        "| --- | --- | --- | --- | --- |",
     ]
     for r in complexity_rows():
-        lines.append(f"| {r['structure']} | {r['used_for']} | {r['operations']} | {r['space']} |")
+        lines.append(f"| {r['structure']} | {r['lab']} | {r['used_for']} | {r['operations']} | {r['space']} |")
     lines += ["", "Measured times: see `docs/benchmarks.md` (generated by `scripts/bench.py`).", ""]
     return "\n".join(lines)
 

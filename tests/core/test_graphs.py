@@ -1,4 +1,3 @@
-import itertools
 import json
 import random
 
@@ -7,7 +6,7 @@ import pytest
 from core.backtracking import seat_group
 from core.graph import Graph
 from core.graph_algos import (
-    bfs_fewest_changes, blocked_set, dfs_components, dijkstra, floyd_warshall, unreachable_from,
+    bfs_fewest_changes, blocked_set, dfs_components, unreachable_from,
 )
 from core.tracer import Tracer
 
@@ -29,25 +28,6 @@ def test_graph_basics():
     with pytest.raises(KeyError):
         g.index_of("XYZ")
     json.dumps(g.snapshot())
-
-
-def test_dijkstra_by_time_and_km():
-    g = small_network()
-    tr = Tracer()
-    r = dijkstra(g, "NDLS", "NGP", weight="minutes", tracer=tr)
-    assert r["path"] == ["NDLS", "AGC", "BPL", "ET", "NGP"] and r["distance"] == 830
-    assert any(s["op"] == "settle" for s in tr.drain()["steps"])
-    r = dijkstra(g, "NDLS", "BPL", weight="km")
-    assert r["path"] == ["NDLS", "AGC", "BPL"] and r["distance"] == 700
-    r = dijkstra(g, "NDLS", "BPL", weight=lambda e: e.minutes + 60)  # transfer-style penalty
-    assert r["distance"] == 600
-    assert dijkstra(g, "NDLS", "ISLAND") is None
-
-
-def test_dijkstra_with_blocked_track():
-    g = small_network()
-    r = dijkstra(g, "NDLS", "BPL", weight="km", blocked=blocked_set([("AGC", "BPL")]))
-    assert r["path"] == ["NDLS", "KOTA", "BPL"]
 
 
 def test_bfs_fewest_hops():
@@ -82,29 +62,6 @@ def _brute_shortest(g, s, d, w):
             if e.to not in seen:
                 stack.append((e.to, dist + w(e), seen | {e.to}))
     return best
-
-
-def test_dijkstra_and_floyd_vs_brute_force_random():
-    rnd = random.Random(15)
-    for trial in range(30):
-        g = Graph(directed=trial % 2 == 0)
-        n = rnd.randint(2, 8)
-        for v in range(n):
-            g.add_vertex(v)
-        for _ in range(rnd.randint(1, 16)):
-            a, b = rnd.randrange(n), rnd.randrange(n)
-            if a != b:
-                g.add_edge(a, b, km=rnd.randint(1, 50))
-        fw = floyd_warshall(g, weight="km")
-        for s, d in itertools.product(range(n), repeat=2):
-            want = _brute_shortest(g, s, d, lambda e: e.km)
-            r = dijkstra(g, s, d, weight="km")
-            got = float("inf") if r is None else r["distance"]
-            assert got == want and fw.distance(s, d) == want
-            if r is not None:
-                assert sum(e.km for e in r["edges"]) == want
-                path = fw.path(s, d)
-                assert path[0] == s and path[-1] == d
 
 
 # ---------------------------------------------------------------- backtracking

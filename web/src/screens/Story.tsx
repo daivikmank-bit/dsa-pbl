@@ -158,7 +158,7 @@ function VisualView({ v }: { v: Visual }) {
         <div className="viz-typo">
           <div className="typed"><span className="tiny upper muted">Typed</span><span className="mono">{v.typed}</span><span className="pill pill-rac">no prefix match</span></div>
           <span className="arrow">→</span>
-          <div className="typed"><span className="tiny upper muted">Trie, 1 edit</span>
+          <div className="typed"><span className="tiny upper muted">BST, 1 edit</span>
             <span className="mono">{[...(v.matched ?? '')].map((ch, k) => <span key={k} className={(v.typed ?? '').toLowerCase()[k] !== ch && k === [...(v.matched ?? '')].findIndex((c, j) => (v.typed ?? '').toLowerCase()[j] !== c) ? 'ins' : ''}>{ch}</span>)}</span>
             <span className="pill pill-cnf">{v.result}</span></div>
         </div>

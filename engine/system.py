@@ -55,6 +55,10 @@ class RailFix:
         if self.store is not None and not reseed and self.store.count() > 0:
             self.seeded = self.booking.restore(self.store.load())
             self.source = "database"
+            from engine.booking import NOTIFY
+            for e in self.store.notifications(NOTIFY):     # refill the passengers' inboxes
+                self.booking.messages.send(e["pnr"], e["kind"], e["detail"], at=e["at"][:19])
+            self.booking.messages.deliver()
         else:
             seed = self.data_dir / "bookings_seed.json"
             if self.load_bookings and seed.exists():

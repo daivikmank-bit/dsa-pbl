@@ -82,3 +82,4 @@
 @media print {
   .topbar, .footer, .no-print { display: none !important; }
 }
+.bad-text { color: var(--tone-reject); }

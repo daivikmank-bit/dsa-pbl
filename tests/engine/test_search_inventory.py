@@ -52,7 +52,7 @@ def test_suggest_prefix_and_fuzzy(services):
     search, _ = services
     res, insp = search.suggest("Ben")
     assert res["mode"] == "prefix" and res["stations"][0]["code"] == "SBC"
-    assert insp["structure"] == "trie" and insp["steps"]
+    assert insp["structure"] == "bst" and insp["steps"]
     res, _ = search.suggest("Bengalru")  # typo: one edit from "bengaluru"
     assert res["mode"] == "fuzzy" and res["stations"][0]["code"] == "SBC"
     res, _ = search.suggest("Mumbai")
@@ -77,7 +77,7 @@ def test_direct_trains_and_sorting(services):
     by_dur, _ = search.direct_trains("NDLS", "BPL", DATE, sort="duration")
     durs = [r["duration_min"] for r in by_dur]
     assert durs == sorted(durs)
-    assert insp["structure"] == "merge_sort"
+    assert insp["structure"] == "heap_sort"
     idx, _ = search.first_departure_after(rows, "19:00")
     assert all(r["dep_min_of_day"] >= 19 * 60 for r in rows[idx:])
     assert all(r["dep_min_of_day"] < 19 * 60 for r in rows[:idx])
@@ -98,19 +98,14 @@ def test_direct_trains_respects_direction_and_run_days(services, catalog):
     assert demo["start_date"] == "2027-01-13"
 
 
-def test_connecting_routes_three_modes(services):
+def test_connecting_routes_fewest_changes_by_bfs(services):
     search, _ = services
-    fast, insp = search.connecting_routes("ASR", "MYS", "fastest")
-    few, insp_b = search.connecting_routes("ASR", "MYS", "fewest_changes")
-    cheap, _ = search.connecting_routes("ASR", "MYS", "cheapest")
-    for r in (fast, few, cheap):
-        assert r["path"][0] == "ASR" and r["path"][-1] == "MYS"
-        for a, b in zip(r["legs"], r["legs"][1:]):
-            assert a["to"] == b["from"] and a["train"] != b["train"]
-    assert few["changes"] <= fast["changes"] and few["changes"] <= cheap["changes"]
-    assert cheap["est_fare_sl"] <= fast["est_fare_sl"] and cheap["est_fare_sl"] <= few["est_fare_sl"]
-    assert insp["structure"] == "dijkstra" and insp_b["structure"] == "bfs"
-    assert insp["snapshot"]["visited"][0] == "ASR"
+    few, insp = search.connecting_routes("ASR", "MYS")
+    assert few["path"][0] == "ASR" and few["path"][-1] == "MYS"
+    for a, b in zip(few["legs"], few["legs"][1:]):
+        assert a["to"] == b["from"] and a["train"] != b["train"]
+    assert few["changes"] == len(few["path"]) - 2
+    assert insp["structure"] == "bfs" and insp["snapshot"]["visited"][0] == "ASR"
     with pytest.raises(ValueError):
         search.connecting_routes("ASR", "MYS", "scenic")
 

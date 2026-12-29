@@ -12,12 +12,11 @@ import StackView from './StackView'
 import TreeView from './TreeView'
 
 export const NAMES: Record<string, string> = {
-  segment_tree: 'Segment tree', seat_matrix: 'Seat matrix', trie: 'Trie', merge_sort: 'Merge sort',
-  binary_search: 'Binary search', dijkstra: 'Dijkstra', bfs: 'Breadth-first search', dfs: 'Depth-first search',
-  stack: 'Stack', expression_tree: 'Expression tree', hash_table: 'Hash table', bplus_tree: 'B+ tree',
-  fenwick_tree: 'Fenwick tree', min_heap: 'Min-heap', max_heap: 'Max-heap', queue: 'Linked queue',
-  backtracking: 'Backtracking', circular_queue: 'Circular queue', deque: 'Deque', linked_list: 'Linked list',
-  interval_tree: 'Interval tree', nary_tree: 'N-ary tree', avl_tree: 'AVL tree', bst: 'Binary search tree',
+  stack: 'Stack', prefix: 'Prefix evaluation', messaging: 'Messaging system', circular_queue: 'Queue (circular linked list)',
+  hash_table: 'Hash table (double hashing)', min_heap: 'Priority queue (min-heap)', max_heap: 'Priority queue (max-heap)',
+  heap_sort: 'Heap sort', expression_tree: 'Expression tree', binary_tree: 'Binary tree', bst: 'Binary search tree',
+  segment_tree: 'Segment tree', seat_matrix: 'Seat matrix', array: 'Array', binary_search: 'Binary search',
+  bfs: 'Breadth-first search', dfs: 'Depth-first search', backtracking: 'Backtracking', linked_list: 'Linked list',
 }
 
 const SPEEDS = [0.5, 1, 2, 4]
@@ -103,7 +102,7 @@ export default function StructureCard({ p }: { p: InspectorPayload }) {
   const n = p.steps.length
   const pl = usePlayer(n)
   const { reducedMotion } = useSettings()
-  // a short trace replays itself as it arrives, so a keystroke visibly walks the trie
+  // a short trace replays itself as it arrives, so a keystroke visibly walks the BST
   useEffect(() => {
     if (n > 0 && n <= 40 && !reducedMotion) { pl.setSpeed(2); pl.play() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

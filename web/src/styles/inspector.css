@@ -31,7 +31,7 @@
 .step-line .upper { color: var(--t); font-family: var(--font-ui); flex: none; }
 .tone-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--t); flex: none; align-self: center; }
 
-/* cells (arrays, bit arrays, ring buffers, Fenwick) */
+/* cells (arrays, bit arrays, day totals) */
 .cells { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 2px; }
 .cells.wrap { flex-wrap: wrap; }
 .cell {

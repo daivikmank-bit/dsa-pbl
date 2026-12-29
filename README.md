@@ -3,6 +3,26 @@
 An IRCTC-style train booking system where every fix is built on a hand-written
 data structure. See [imp_plan.md](imp_plan.md) for the full plan.
 
+## Lab programmes in the project
+
+The structures follow the Data Structures lab list (AY 2026). Where each one is used:
+
+| Lab | Programme | Where in RailFix |
+| --- | --------- | ---------------- |
+| 1 | Infix to postfix using a stack | Fare formulas are converted with an operator stack (`core/stack.py`, `core/expression_tree.py`); booking Back and admin undo are stacks |
+| 2 | Evaluation of a prefix expression | Every fare is also evaluated from its prefix form and must match the tree (`evaluate_prefix`) |
+| 3 | Messaging system | Book / cancel / promote messages: outbox queue → bounded inbox per PNR (`core/messaging.py`, PNR screen) |
+| 5 | Queue using a circular linked list | Waitlist and RAC, BFS, Tatkal waiting room and rate limiter (`core/circular_queue.py`) |
+| 6 | Double hashing (and linear probing) | PNR table, station groups, platforms: open addressing with tombstones (`core/hash_table.py`) |
+| 7 | Priority queue operations | Priority-quota waitlist (max-heap), hold expiry and Tatkal clock (min-heap), heap sort for every ordering (`core/binary_heap.py`) |
+| 8 | Expression tree | Fare rules (`core/expression_tree.py`) |
+| 9 | Binary tree operations | Zone → division → station hierarchy stored as left-child/right-sibling, with all four traversals (`core/binary_tree.py`) |
+| 10 | Binary search tree operations | Train index (built middle key first), station search (prefix = key range), bookings by date, platform slots, first departure after a time (`core/bst.py`) |
+
+Lab 4 (polynomials) is not used. Kept as supporting structures: segment tree and berth bit
+array (seat inventory), graph with BFS/DFS (routes, track blocking), doubly linked route list,
+backtracking (group seating).
+
 ## Layout
 
 | Folder     | What                                                          |
@@ -46,10 +66,14 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
 
 - No `heapq`, `bisect`, `collections`, `sortedcontainers`, `sorted()` or `.sort()`
   (enforced by `tests/core/test_rules.py`).
-- Every class has `snapshot()` (JSON for the Inspector) and reports steps to a `Tracer`.
+- Every class has `snapshot()` (JSON for the structure panels) and reports steps to a `Tracer`.
 - Every method's time complexity is in the class docstring.
 
 ## Progress
+
+The log below is the build history. The lab-focus rebuild later replaced the AVL tree, trie,
+B+ tree, Fenwick tree, interval tree, deque, merge sort, indexed priority queue, Dijkstra and
+Floyd–Warshall with the lab structures above (see the table).
 
 - [x] Week 1: Tracer, stack, queues, circular queue, deque + rate limiter, route list,
   seat matrix, bit array, hash table (+ PNR), min/max heap, indexed PQ, BST, AVL, trie,
@@ -117,13 +141,13 @@ lists the demo steps with the PNRs to use (the 2A ticket to cancel, the waiting 
   capacity is an upper bound; the berth bit-array scan picks the real berth.
   `test_fragmentation_is_caught_by_berth_scan` shows this.
 - Connecting routes use a "ride graph": one edge per train ride between any two stops of
-  the same train. Fewest changes = fewest edges (BFS). Fastest adds 60 min per ride;
-  cheapest adds the ₹20 reservation charge per ticket. Ride times are typical times;
+  the same train. Fewest changes = fewest edges (BFS, with the circular-linked-list queue).
+  Ride times are typical times;
   connection timings on a specific date are not checked yet.
 - Tatkal: race mode picks random winners among everyone who clicked in each 100 ms tick, so
   bots that send 20 requests a second win most seats. Fair mode flags anyone over 4 requests
-  per second (deque sliding window) and gives each person one token in a circular-queue
-  waiting room. About 15% of bots throttle themselves to look human; they get one token each,
+  per second (sliding-window queue) and gives each person one token in a waiting room
+  queue on a circular linked list. About 15% of bots throttle themselves to look human; they get one token each,
   like a person, which is why fair mode still lets ~10% of seats go to bots.
-- Platforms: one interval tree per platform. A new train goes on the least busy platform
-  with no overlapping interval (O(log n) overlap query per platform).
+- Platforms: one BST of (start, end) slots per platform. A new train goes on the least busy
+  platform with no overlapping slot (floor + range query, O(h + k) per platform).

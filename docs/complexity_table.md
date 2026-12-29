@@ -1,36 +1,27 @@
 # RailFix: complexity table
 
 Every structure is hand-written in `core/` (no heapq, bisect, collections or built-in sorting).
-n = items stored, k = items returned, L = word length, V/E = stations/tracks.
+The lab programmes come first; the supporting structures follow.
+n = items stored, k = items returned, h = tree height, t = tokens, V/E = stations/tracks.
 
-| Structure | Used for | Operations (time) | Space |
-| --- | --- | --- | --- |
-| Stack | Booking steps and Back; admin undo | push / pop / peek O(1) | O(n) |
-| Circular queue | Tatkal waiting room tokens | enqueue / dequeue O(1); full when n = capacity | O(capacity) |
-| Linked queue | RAC queue and general waitlist | enqueue / dequeue O(1); remove by PNR O(n) | O(n) |
-| Deque + sliding window | Tatkal rate limiter (4 requests per second) | push / pop at both ends O(1); allow() amortised O(1) | O(window) |
-| Doubly linked list | A train's route (stops in order) | append_stop / insert_after / remove O(1); find / index_of O(n) | O(n) |
-| 2-D array | Coach × berth seat matrix | get / set O(1); row view O(b) | O(c·b) |
-| Bit array | Which route segments a berth is sold for | get / set / clear O(1); set_range / any_in / all_in O(k / word) | O(segments) |
-| Hash table (chaining, FNV-1a) | PNR lookup; stations; stop index | put / get / delete O(1) average, O(n) worst; resize O(n) amortised O(1) | O(n) |
-| Min / max binary heap | Lower-berth pick; quota waitlist; Tatkal event clock | push / pop O(log n); peek O(1); heapify O(n) | O(n) |
-| Indexed priority queue | Dijkstra frontier (update when a shorter path is found) | push / pop / update priority O(log n); contains O(1) | O(n) |
-| Binary search tree | Train index baseline (shows the skew) | insert / search O(h): O(log n) random, O(n) sorted input | O(n) |
-| AVL tree | Train index by number | insert / delete / search O(log n); range O(log n + k) | O(n) |
-| Trie | Station autocomplete and one-typo fuzzy search | insert O(L); prefix O(L + k); fuzzy O(26·L·nodes visited) | O(total chars) |
-| B+ tree (order 4) | Bookings by (date, PNR); date-range reports | insert / delete / search O(log n); range O(log n + k) via leaf links | O(n) |
-| Segment tree (lazy, max/min) | Berths sold per route segment | range_add / query_max O(log n); build O(n) | O(n) |
-| Fenwick tree | Bookings and revenue per day | update / prefix_sum / range_sum O(log n); build O(n) | O(n) |
-| Interval tree (augmented AVL) | Platform slots; clash check | insert / delete O(log n); any overlap O(log n); all overlaps O(log n + k) | O(n) |
-| N-ary tree | Zone → division → station hierarchy | add child O(1); find / walk O(n) | O(n) |
-| Expression tree | Fare formulas (shunting-yard parse) | parse O(t); evaluate O(t) for t tokens | O(t) |
-| Graph (adjacency list) | Stations and tracks; ride graph | add edge O(1); neighbours O(deg) | O(V + E) |
-| Dijkstra | Fastest and cheapest routes | O((V + E) log V) with the indexed priority queue | O(V) |
-| BFS | Fewest changes | O(V + E) | O(V) |
-| DFS (recursive) | Stations cut off by a blocked track | O(V + E) | O(V) call stack |
-| Floyd–Warshall | Rail distance table for fares | O(V³) once at start-up; lookup O(1) | O(V²) |
-| Merge sort | Sorting search results | O(n log n), stable | O(n) |
-| Binary search | First departure after a time | O(log n) | O(1) |
-| Backtracking | Seat a family together | O(b^p) worst case, pruned by bay | O(p) call stack |
+| Structure | Lab | Used for | Operations (time) | Space |
+| --- | --- | --- | --- | --- |
+| Stack: infix to postfix | Lab 1 | Fare formulas: infix → postfix with an operator stack (core/expression_tree.py); booking steps and Back; admin undo | push / pop / peek O(1); infix → postfix O(t) for t tokens | O(t) |
+| Prefix expression evaluation | Lab 2 | Every fare is evaluated again from its prefix form with an operand stack and must match the tree | to_prefix O(t); evaluate_prefix O(t), scanning right to left | O(t) |
+| Messaging system | Lab 3 | Booking, cancellation and promotion messages: outbox queue → one inbox queue per PNR | send O(1); deliver O(1) per message; inbox O(m) | O(messages), 20 per PNR |
+| Queue using circular linked list | Lab 5 | RAC and general waitlist; Tatkal waiting room and rate limiter; BFS frontier; messaging | enqueue / dequeue / peek O(1) (tail pointer only); remove / position O(n) | O(n) |
+| Hash table (double hashing / linear probing) | Lab 6 | PNR lookup; sessions; stop index; waitlist states; message inboxes | put / get / delete O(1) average, O(n) worst; tombstone delete; resize at load 0.6 | O(m) slots |
+| Priority queue (binary heap) | Lab 7 | Lower berths for seniors; quota waitlist; berth holds by expiry; Tatkal event clock; heap sort | push / pop O(log n); peek O(1); heapify O(n); heap sort O(n log n) | O(n) |
+| Expression tree | Lab 8 | Fare formula tree: built from postfix, evaluated post-order, printed as prefix and infix | build O(t); evaluate O(t); traversals O(t) | O(t) |
+| Binary tree operations | Lab 9 | Zone → division → station hierarchy as a binary tree (left child, right sibling) | pre / in / post / level-order O(n); height, leaf count O(n); path O(n) | O(n) |
+| Binary search tree | Lab 10 | Train index; bookings by (date, PNR); station search; departures by time; platform slots | insert / search / delete O(h); floor / ceiling O(h); range O(h + k); build_balanced → h = log n | O(n) |
+| Doubly linked list | Supporting | A train's route (stops in order) | append_stop / insert_after / remove O(1); find / index_of O(n) | O(n) |
+| 2-D array | Supporting | Coach × berth seat matrix | get / set O(1); row view O(b) | O(c·b) |
+| Bit array | Supporting | Which route segments a berth is sold for | get / set / clear O(1); set_range / any_in / all_in O(k / word) | O(segments) |
+| Segment tree (lazy, max/min) | Supporting | Berths sold per route segment | range_add / query_max O(log n); build O(n) | O(n) |
+| Graph (adjacency list) | Supporting | Stations and tracks; ride graph | add edge O(1); neighbours O(deg) | O(V + E) |
+| BFS | Supporting | Connecting route with the fewest changes (lab queue) | O(V + E) | O(V) |
+| DFS (recursive) | Supporting | Stations cut off by a blocked track | O(V + E) | O(V) call stack |
+| Backtracking | Supporting | Seat a family together | O(b^p) worst case, pruned by bay | O(p) call stack |
 
 Measured times: see `docs/benchmarks.md` (generated by `scripts/bench.py`).

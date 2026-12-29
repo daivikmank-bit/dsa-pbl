@@ -1,7 +1,7 @@
 import { AnimatePresence, LayoutGroup, motion } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { adminApi, bookingApi, type Booking, type CancelResult, type PassengerOut, type WaitEntry } from '../api/railfix'
+import { adminApi, bookingApi, type Booking, type CancelResult, type Inbox, type PassengerOut, type WaitEntry } from '../api/railfix'
 import { Ticket } from './Booking'
 
 type WL = { rac_limit: number; rac: WaitEntry[]; waitlist: WaitEntry[] }
@@ -52,6 +52,8 @@ export default function Pnr() {
   const [last, setLast] = useState<CancelResult | null>(null)
   const [samples, setSamples] = useState<{ pnr: string; status: string; train: string }[]>([])
   const [error, setError] = useState('')
+  const [inbox, setInbox] = useState<Inbox | null>(null)
+  const loadInbox = (p: string) => bookingApi.messages(p).then((r) => setInbox(r.result)).catch(() => setInbox(null))
 
   useEffect(() => {
     adminApi.bookings('2027-01-14', '2027-01-16').then((r) => {
@@ -76,6 +78,7 @@ export default function Pnr() {
         setB(r.result)
         setLast(null)
         await loadWaitlist(r.result)
+        await loadInbox(r.result.pnr)
       })
       .catch((e) => { setB(null); setWl(null); setError(e.message) })
   }, [pnr]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -88,6 +91,7 @@ export default function Pnr() {
       setLast(r.result)
       setB(r.result.booking)
       await loadWaitlist(r.result.booking)
+      await loadInbox(r.result.booking.pnr)
     } catch (e) {
       setError((e as Error).message)
     }
@@ -136,6 +140,20 @@ export default function Pnr() {
                   </div>
                 )}
               </section>
+              {inbox && (
+                <section className="panel">
+                  <h3>Messages <span className="tiny muted">{inbox.messages.length} in inbox{inbox.unread ? ` · ${inbox.unread} new` : ''}</span></h3>
+                  {inbox.messages.length === 0 ? <p className="small muted">No messages yet.</p> : (
+                    <ol className="events">
+                      {[...inbox.messages].reverse().map((m) => (
+                        <li key={m.id}><span className={`ev ev-${m.kind === 'CANCEL' ? 'cancel' : m.kind === 'PROMOTE' ? 'up' : 'skip'}`}>{m.kind.toLowerCase()}</span> {m.text}
+                          {m.at && <span className="tiny muted"> · {m.at}</span>}</li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="tiny muted">Lab 3 messaging: each event is queued in an outbox, then delivered to this PNR's bounded inbox (both queues on a circular linked list).</p>
+                </section>
+              )}
             </div>
 
             <div className="stack-v">
@@ -149,7 +167,7 @@ export default function Pnr() {
                     <Lane title="RAC" items={wl.rac} label="RAC " limit={wl.rac_limit} moved={moved} />
                     <Lane title="Waitlist" items={wl.waitlist} label="WL " moved={moved} />
                   </div>
-                  <p className="tiny muted">Priority quotas (SS, LD) wait in a max-heap; general passengers in a linked FIFO queue. The merged order is what you see.</p>
+                  <p className="tiny muted">Priority quotas (SS, LD) wait in a max-heap; general passengers in a FIFO queue on a circular linked list. Heap sort merges them into the order you see.</p>
                 </section>
               )}
               <AnimatePresence>

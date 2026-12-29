@@ -3,7 +3,7 @@ import { hits } from './highlight'
 
 type Snap = Record<string, unknown>
 
-// Boxes in a row or grid: arrays, bit arrays, seat matrix, ring buffer, deque, Fenwick cells.
+// Boxes in a row or grid: arrays, bit arrays, seat matrix, day totals.
 export default function ArrayView({ snap, step }: { snap: Snap; step?: InspectorStep }) {
   const hot = hits(step)
   const type = snap.type as string
@@ -38,29 +38,6 @@ export default function ArrayView({ snap, step }: { snap: Snap; step?: Inspector
               title={`slot ${c.slot}`}
             >
               {c.value ?? '·'}
-            </span>
-          ))}
-        </div>
-      </div>
-    )
-  }
-
-  if (type === 'fenwick') {
-    const cells = snap.cells as { index: number; covers: [number, number]; sum: number; label: string }[]
-    const nodes = new Set<string>()
-    const n = step?.nodes as number[] | undefined
-    n?.forEach((k) => nodes.add(String(k - 1)))
-    const nonzero = cells.filter((c) => c.sum !== 0 || nodes.has(String(c.index)))
-    return (
-      <div>
-        <p className="muted small">tree[k] holds the sum of positions covers[0]..covers[1]; showing non-zero cells</p>
-        <div className="cells wrap">
-          {nonzero.slice(0, 80).map((c) => (
-            <span key={c.index} className={`cell wide ${nodes.has(String(c.index)) ? 'hot' : ''}`} title={`covers ${c.covers[0]}–${c.covers[1]}`}>
-              <small>
-                {c.covers[0]}–{c.covers[1]}
-              </small>
-              {c.sum}
             </span>
           ))}
         </div>
@@ -108,7 +85,7 @@ export default function ArrayView({ snap, step }: { snap: Snap; step?: Inspector
     )
   }
 
-  // plain array / deque
+  // plain array
   const items = ((snap.cells ?? snap.items ?? []) as unknown[]).map(String)
   const found = snap.found as number | undefined
   const lo = step?.lo as number | undefined

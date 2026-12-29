@@ -21,12 +21,12 @@ def test_bench_runs_and_writes_docs(tmp_path):
     for b in res["benchmarks"]:
         assert [r["n"] for r in b["rows"]] == [200, 800]
         assert all(r["op_us"] > 0 for r in b["rows"])
-    # sorted inserts: AVL stays shallow, the BST becomes a chain
+    # sorted keys: the balanced build stays shallow, inserting in order makes a chain
     for r in res["sorted_inserts"]:
         assert r["bst_height"] == r["n"] - 1
-        assert r["avl_height"] < 2 * r["n"].bit_length()
+        assert r["balanced_height"] < r["n"].bit_length()
     md = bench.benchmarks_md(res)
-    assert "## AVL tree" in md and "| 800 |" in md
+    assert "## Binary search tree" in md and "| 800 |" in md
     table = bench.complexity_md()
     assert table.count("\n| ") >= len(bench.complexity_rows()) + 1
 

@@ -1,7 +1,7 @@
 import * as d3 from 'd3'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Station, type Track } from '../api/railfix'
-import { INDIA_OUTLINE, SRI_LANKA } from './indiaOutline'
+import { INDIA_POLYGONS } from './indiaOutline'
 
 export interface MapLayers {
   path?: string[]                 // selected route, station codes in order
@@ -31,7 +31,7 @@ export function loadNetwork() {
 
 const W = 600
 
-/** Offline rail map: Mercator fitted to a schematic India outline, D3 zoom and pan. */
+/** Offline rail map: Mercator fitted to India's outline (Survey of India boundary, simplified), D3 zoom and pan. */
 export default function RailMap({
   path = [], alternatives = [], explored = [], frontier = [], relax = null, endpoints = [], cutOff = [],
   blocked = [], selected = [], height = 560, compact = false, labels = 'key', onStation, caption,
@@ -47,12 +47,10 @@ export default function RailMap({
   const geo = useMemo(() => {
     const outline: GeoJSON.Feature = {
       type: 'Feature', properties: {},
-      geometry: { type: 'Polygon', coordinates: [INDIA_OUTLINE] },
+      geometry: { type: 'MultiPolygon', coordinates: INDIA_POLYGONS.map((ring) => [ring]) },
     }
     const projection = d3.geoMercator().fitExtent([[16, 16], [W - 16, height - 16]], outline)
-    const line = d3.geoPath(projection)
-    const lanka: GeoJSON.Feature = { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [SRI_LANKA] } }
-    return { projection, outline: line(outline) ?? '', lanka: line(lanka) ?? '' }
+    return { projection, outline: d3.geoPath(projection)(outline) ?? '' }
   }, [height])
 
   useEffect(() => {
@@ -92,7 +90,6 @@ export default function RailMap({
         aria-label={caption ?? 'Rail network map: stations as dots, tracks as lines'}>
         <g transform={zoom.toString()}>
           <path d={geo.outline} className="land" />
-          <path d={geo.lanka} className="land faint" />
           {net.tracks.map((t) => {
             const [x1, y1] = pos.get(t.a)!
             const [x2, y2] = pos.get(t.b)!

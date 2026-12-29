@@ -40,10 +40,11 @@ def test_fare_breakdown_adds_up(rf):
     json.dumps(insp)
 
 
-def test_floyd_warshall_rail_distance(rf):
-    assert rf.fare.rail_distance("NDLS", "NDLS") == 0
-    assert rf.fare.rail_distance("NDLS", "BPL") == 700  # via AGC and VGLJ
-    assert rf.fare.rail_distance("BCT", "CSMT") == 4
+def test_fare_prefix_form_agrees_with_tree(rf):
+    insp = rf.fare.inspector("2A", 700, tatkal=True, superfast=True)
+    snap = insp["snapshot"]
+    assert snap["prefix"][0] == "+" and len(snap["prefix"]) == len(snap["postfix"])
+    assert snap["prefix_value"] == snap["tree_value"]
 
 
 # ---------------------------------------------------------------- allocation
@@ -168,13 +169,13 @@ def test_partial_cancel_and_refunds(rf):
         rf.booking.cancel(b["pnr"])
 
 
-def test_bookings_between_uses_bplus_tree(rf):
+def test_bookings_between_uses_bst_range(rf):
     rf.booking.book(TRAIN, "2027-01-15", "NDLS", "SBC", "SL", [pax()])
     rf.booking.book(TRAIN, "2027-01-16", "NDLS", "SBC", "SL", [pax()])
     rf.booking.book(TRAIN, "2027-01-20", "NDLS", "SBC", "SL", [pax()])
     rows, insp = rf.booking.bookings_between("2027-01-15", "2027-01-16")
     assert [r["date"] for r in rows] == ["2027-01-15", "2027-01-16"]
-    assert insp["structure"] == "bplus_tree" and insp["steps"]
+    assert insp["structure"] == "bst" and insp["steps"]
 
 
 # ---------------------------------------------------------------- sessions
@@ -202,6 +203,22 @@ def test_booking_session_with_back(rf):
     again, _ = rf.booking.confirm(sid)
     assert again["pnr"] == b["pnr"] and again["duplicate"]
     assert rf.booking.export()[-1]["pnr"] == b["pnr"] and len(rf.booking.pnrs) == 1
+
+
+def test_seats_shown_before_fare_match_the_hold(rf):
+    sid = rf.booking.start_session()[0]["id"]
+    rf.booking.push_step(sid, "train", {"train": TRAIN, "from": "NDLS", "to": "SBC", "date": DATE, "class": "3A"})
+    family = [pax("Asha", 68, "F"), pax("Ravi", 40), pax("Meera", 38, "F"), pax("Kiran", 9)]
+    st, _ = rf.booking.push_step(sid, "passengers", {"passengers": family, "together": True})
+    preview = st["passengers"]["seat_preview"]
+    assert len(preview["held"]) == 4 and preview["together"] == {"bays": 1, "same_bay": True}
+    # the dry run held nothing: a second session sees the same berths
+    other = rf.booking.start_session()[0]["id"]
+    rf.booking.push_step(other, "train", {"train": TRAIN, "from": "NDLS", "to": "SBC", "date": DATE, "class": "3A"})
+    st2, _ = rf.booking.push_step(other, "passengers", {"passengers": family, "together": True})
+    assert st2["passengers"]["seat_preview"]["held"] == preview["held"]
+    st, _ = rf.booking.push_step(sid, "review", {})
+    assert st["review"]["hold"]["held"] == preview["held"]
 
 
 def test_back_on_empty_session(rf):
@@ -359,10 +376,10 @@ def test_end_session_releases_the_hold_and_forgets_the_session(rf):
 def test_purge_run_forgets_bookings_and_seats(rf):
     _fill_but_one(rf)
     a, _ = _to_review(rf)
-    revenue = rf.booking.daily_revenue.prefix_sum(399)
+    revenue = rf.booking.daily_revenue.range_sum(0, 399)
     assert revenue > 0
     assert rf.booking.purge_run(TRAIN, DATE) == 23
-    assert len(rf.booking.pnrs) == 0 and rf.booking.daily_revenue.prefix_sum(399) == 0
+    assert len(rf.booking.pnrs) == 0 and rf.booking.daily_revenue.range_sum(0, 399) == 0
     assert rf.inventory.availability(TRAIN, DATE, "1A", 0, 9)["available"] == 24
     b, _ = rf.booking.book(TRAIN, DATE, "NDLS", "SBC", "1A", [pax("Z")])
     assert b["pnr"].endswith("000")

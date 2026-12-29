@@ -30,7 +30,7 @@ def test_every_core_class_has_snapshot():
 
     missing = []
     for path in CORE.glob("*.py"):
-        if path.stem in ("__init__", "tracer", "sorting"):
+        if path.stem in ("__init__", "tracer"):
             continue
         mod = importlib.import_module(f"core.{path.stem}")
         for name, cls in inspect.getmembers(mod, inspect.isclass):

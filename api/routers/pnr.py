@@ -18,6 +18,12 @@ def status(pnr: str):
     return ok(view, insp)
 
 
+@router.get("/pnr/{pnr}/messages")
+def messages(pnr: str):
+    res, insp = system.booking.inbox(pnr)
+    return ok(res, insp)
+
+
 @router.post("/pnr/{pnr}/cancel")
 def cancel(pnr: str, body: CancelBody | None = None):
     res, inspectors = system.booking.cancel(pnr, body.passengers if body else None)

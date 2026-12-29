@@ -10,32 +10,31 @@ Modes
   requests; whoever lands in that tick competes and random winners are picked.
   Losers time out; users retry after 1–4 s (up to 8 tries), bots never stop.
 * fair (RailFix): each request passes a per-client sliding-window rate limiter
-  (a Deque of timestamps). A client that exceeds 4 requests/second is flagged
-  as a bot and blocked. An allowed first request gets one token in the
-  CircularQueue waiting room; the server serves tokens first come first
-  served, skipping blocked clients. Serving starts at 10:00:01 so the limiter
+  (a circular-linked-list queue of timestamps). A client that exceeds 4
+  requests/second is flagged as a bot and blocked. An allowed first request
+  gets one token in the waiting room (a queue on a circular linked list); the
+  server serves tokens first come first served, skipping blocked clients. Serving starts at 10:00:01 so the limiter
   has a full window to spot floods.
 
-Event clock: MinHeap of (time_ms, seq, kind, client). Each event is pushed and
+Event clock: priority queue (MinHeap) of (time_ms, seq, kind, client). Each event is pushed and
 popped once: O(E log E) for E events. Frames are recorded at fixed steps of
 simulated time (every 250 ms) so the UI can play the run back smoothly. Each
 frame carries real snapshots: the top of the event heap (array slots 0..6), the
-front of the waiting-room ring with its head/tail pointers, and the window of
-the last client the rate limiter flagged.
+front of the waiting room, and the window of the last client the rate limiter
+flagged.
 
-Order fairness: among people who got a seat, sort by when they first clicked
-and count pairs served out of order (merge-sort inversion count, O(n log n)).
-fairness = 1 - inversions / pairs: 1.0 is strict first come, first served.
+Order fairness: among people who got a seat, heap-sort by when they first
+clicked and count pairs served out of order (pair count, O(b^2) for b booked
+users, at most the number of seats). fairness = 1 - inversions / pairs:
+1.0 is strict first come, first served.
 """
 
 import math
 import random
 
-from core.binary_heap import MinHeap
-from core.circular_queue import CircularQueue
-from core.deque import SlidingWindowLimiter
+from core.binary_heap import MinHeap, heap_sort
+from core.circular_queue import CircularLinkedQueue, SlidingWindowLimiter
 from core.hash_table import HashTable
-from core.sorting import count_inversions
 from core.tracer import Tracer
 from engine.inspector import payload
 
@@ -104,7 +103,8 @@ class _Run:
         self.cap_per_tick = max(1, server_rps * TICK_MS // 1000)
         self.trace = Tracer(max_steps=300)
         self.clock = MinHeap(key=lambda e: (e[0], e[1]), label=_event_label, tracer=self.trace)
-        self.queue = CircularQueue(n) if mode == "fair" else None
+        self.queue = CircularLinkedQueue(capacity=n) if mode == "fair" else None
+        self.served_tokens = 0           # dequeued so far: where the head is on the ring of n places
         self.queue_trace = Tracer(max_steps=200)
         if self.queue is not None:
             self.queue.tracer = self.queue_trace
@@ -256,6 +256,7 @@ class _Run:
             served = 0
             while served < self.cap_per_tick and not self.queue.is_empty() and self.seats > 0:
                 c = self.queue.dequeue()
+                self.served_tokens += 1
                 if self.blocked[c]:
                     continue  # flagged after it got a token
                 served += 1
@@ -291,8 +292,10 @@ class _Run:
         """Front of the waiting room (real ring contents), or None in race mode."""
         if self.queue is None:
             return None
-        head, tail, size = self.queue.pointers()
-        return {"capacity": self.queue.capacity, "head": head, "tail": tail, "size": size,
+        cap, size = self.queue.capacity, len(self.queue)
+        head = self.served_tokens % cap
+        tail = (self.served_tokens + size) % cap
+        return {"capacity": cap, "head": head, "tail": tail, "size": size,
                 "front": [{"client": c, "bot": self.is_bot[c], "slot": (head + m) % self.queue.capacity}
                           for m, c in enumerate(self.queue.front(k))]}
 
@@ -304,15 +307,14 @@ class _Run:
         hist = []
         for lo, hi, label in WAIT_BINS:
             hist.append({"bin": label, "users": sum(1 for w in waits if w >= lo and (hi is None or w < hi))})
-        from core.sorting import merge_sort
-        # order fairness: booked people sorted by first click; inversions in their booking times
-        booked = merge_sort([c for c in range(self.users) if self.booked_at[c] >= 0],
-                            key=lambda c: (self.first_req[c], c))
-        inv = count_inversions([self.booked_at[c] for c in booked])
+        # order fairness: booked people sorted by first click; pairs booked in the other order
+        booked = heap_sort([c for c in range(self.users) if self.booked_at[c] >= 0],
+                           key=lambda c: (self.first_req[c], c))
+        inv = _inversions([self.booked_at[c] for c in booked])
         pairs = len(booked) * (len(booked) - 1) // 2
         fairness = round(1 - inv / pairs, 3) if pairs else 1.0
         mean = round(sum(waits) / len(waits)) if waits else None
-        waits = merge_sort(waits)
+        waits = heap_sort(waits)
         sold = self.seats0 - self.seats
         bots_won = 0
         for c in range(self.users, self.n):
@@ -345,10 +347,10 @@ class _Run:
                        _trim_heap(self.heap_sample or self.clock.snapshot()), self.trace,
                        peak_size=self.heap_peak)]
         if self.queue is not None:
-            out.append(payload("circular_queue", "waiting room tokens (FIFO ring)", "O(1) enqueue/dequeue",
-                               _trim_ring(self.queue.snapshot()), self.queue_trace))
+            out.append(payload("circular_queue", "waiting room tokens (queue on a circular linked list)",
+                               "O(1) enqueue/dequeue", self.queue.snapshot(max_nodes=24), self.queue_trace))
             if self.limiter_sample:
-                out.append(payload("deque", f"rate limiter flags client {self.limiter_sample['client']} "
+                out.append(payload("circular_queue", f"rate limiter flags client {self.limiter_sample['client']} "
                                             f"at {self.limiter_sample['t']} ms",
                                    "O(1) amortised", self.limiter_sample["window"]))
         return out
@@ -369,15 +371,15 @@ def _trim_heap(snap, n=31):
     return dict(snap, array=snap["array"][:n], keys=snap["keys"][:n], truncated=len(snap["array"]) > n)
 
 
-def _trim_ring(snap, n=24):
-    """A ring of 10,000 slots is unreadable: show the slots around head and tail."""
-    cap, head, size = snap["capacity"], snap["head"], snap["size"]
-    shown = []
-    for k in range(min(n, cap)):
-        i = (head + k) % cap
-        shown.append({"slot": i, "value": snap["slots"][i]})
-    return {"type": "ring", "capacity": cap, "head": head, "tail": snap["tail"], "size": size,
-            "window": shown}
+def _inversions(values):
+    """Pairs i < j with values[i] > values[j]. O(n^2); n is at most the seats sold."""
+    inv = 0
+    for i in range(len(values)):
+        vi = values[i]
+        for j in range(i + 1, len(values)):
+            if vi > values[j]:
+                inv += 1
+    return inv
 
 
 def _null():

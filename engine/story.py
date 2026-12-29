@@ -16,7 +16,7 @@ therefore deterministic: Next, Back and Restart always show the same result.
 
 import datetime as dt
 
-from core.tracer import NULL_TRACER, Tracer
+from core.tracer import Tracer
 from engine.booking import HOLD_SECONDS
 from engine.inspector import payload
 from engine.layouts import layout
@@ -284,7 +284,7 @@ class StoryService:
                 "compare": {
                     "simple": f"Exact prefix match over {len(names)} station names: {len(plain)} results. "
                               "\"No station found.\"",
-                    "railfix": "No prefix matches, so the trie search allows one edit and suggests "
+                    "railfix": "No prefix matches, so the BST search allows one edit and suggests "
                                + ", ".join(f"{s['name']} ({s['code']})" for s in found) + ".",
                 },
                 "table": {"title": "Suggestions", "columns": ["Code", "Station", "Zone", "Matched word"],
@@ -292,14 +292,14 @@ class StoryService:
                 "facts": [["From", "NDLS New Delhi"], ["To", "SBC KSR Bengaluru City"], ["Mode", res["mode"]]],
             },
             "explain": {
-                "short": "Trie: walk the prefix; if nothing matches, walk again allowing one edit.",
+                "short": "BST: a prefix is a key range; if nothing matches, scan again allowing one edit.",
                 "problem": "A plain prefix search fails on one wrong letter, and a list scan of every name "
                            "for every keystroke grows with the number of stations.",
-                "fix": "Station names and codes are stored in a trie. The prefix walk costs the length of what was "
-                       "typed. When it finds nothing, a depth-first walk of the trie with an edit budget of one "
-                       "(insert, delete or replace a letter) finds \"Bengaluru\" and prunes every branch that "
-                       "already needs a second edit.",
-                "structures": [_S("Trie", "prefix walk, then fuzzy search with 1 edit", "O(L + k) prefix")],
+                "fix": "Station names and codes are keys in a binary search tree. Every key starting with what "
+                       "was typed lies in one key range, so one in-order walk from the first match finds them. "
+                       "When it finds nothing, an in-order scan keeps names within one edit (insert, delete or "
+                       "replace a letter) and finds \"Bengaluru\".",
+                "structures": [_S("Binary search tree", "prefix = key range, then 1-edit scan", "O(h + k) prefix")],
             },
             "inspector": [insp],
         }
@@ -356,12 +356,12 @@ class StoryService:
                        "answer is yes, the class is sold out with no scan. Otherwise the berth bit arrays are "
                        "scanned for a berth whose bits are all clear on the stretch; that exact count is what is "
                        "shown. If none exists, a greedy interval cover finds the fewest berth changes. Results "
-                       "are ordered by merge sort.",
+                       "are ordered by heap sort.",
                 "structures": [
                     _S("Segment tree", "query_max over the trip's segments (upper bound)", "O(log n)"),
                     _S("Bit array", "exact check: berth free on every segment of the stretch", "O(berths × segs)"),
                     _S("Greedy interval cover", "fewest berth changes when no berth fits end to end", "O(changes × berths × segs)"),
-                    _S("Merge sort", "train list ordered by departure (no built-in sort)", "O(n log n)"),
+                    _S("Heap sort", "train list ordered by departure (priority queue, no built-in sort)", "O(n log n)"),
                 ],
             },
             "inspector": [inv.inspector(TRAIN, STORY_DATE, "1A", tracer=t, operation="query_max NDLS→SBC (1A)"),
@@ -574,16 +574,16 @@ class StoryService:
                 "problem": "A retried payment request creates a second booking and a second charge.",
                 "fix": "Confirm is idempotent: the session records its PNR when paid, so a second confirm looks "
                        "the PNR up in the hash table and returns it. The new booking is written to the PNR hash "
-                       "table, the B+ tree (by journey date, for range reports) and two Fenwick trees (bookings "
-                       "and revenue per day).",
+                       "table, the binary search tree (by journey date, for range reports) and the per-day "
+                       "booking and revenue arrays, and a confirmation message joins the outbox queue.",
                 "structures": [
-                    _S("Hash table (chaining)", "PNR → booking; session → PNR (idempotent pay)", "O(1) average"),
-                    _S("B+ tree", "insert (journey date, PNR)", "O(log n)"),
-                    _S("Fenwick tree", "revenue for the day += fare", "O(log n)"),
+                    _S("Hash table (double hashing)", "PNR → booking; session → PNR (idempotent pay)", "O(1) average"),
+                    _S("Binary search tree", "insert (journey date, PNR)", "O(h)"),
+                    _S("Messaging queues", "confirmation: outbox queue → the PNR's inbox", "O(1)"),
                     _S("Segment tree", "the held berths stay sold", "O(log n)"),
                 ],
             },
-            "inspector": insp2 + [i for i in insp1 if i["structure"] in ("hash_table", "bplus_tree", "fenwick_tree")],
+            "inspector": insp2 + [i for i in insp1 if i["structure"] in ("hash_table", "bst", "array")],
         }
 
     # 7 -----------------------------------------------------------------------
@@ -658,8 +658,8 @@ class StoryService:
                        + " and ".join(f"{names[p['pnr']].split()[0]} ({stretch[p['pnr']]})" for p in confirmed)
                        + (f" share {berth}." if len(confirmed) > 1 else f" gets {berth}." if confirmed else ""),
                 "structures": [
-                    _S("Linked queue", "general waitlist, first come first served", "O(1) enqueue/dequeue"),
-                    _S("Max-heap", "quota waitlists (senior, ladies) by priority", "O(log n)"),
+                    _S("Circular linked list queue", "general waitlist, first come first served", "O(1) enqueue/dequeue"),
+                    _S("Priority queue (max-heap)", "quota waitlists (senior, ladies) by priority", "O(log n)"),
                     _S("Segment tree + bit array", "does the waiter's stretch fit the freed berth?", "O(log n) + O(segs)"),
                 ],
             },
@@ -674,14 +674,8 @@ class StoryService:
         rows, bp = bk.bookings_between(self.date, self.date)
         mine = [r for r in rows if r["train"] == TRAIN]
         day = bk._day_index(self.date)
-        t = Tracer()
-        bk.daily_revenue.tracer = t
-        try:
-            revenue = bk.daily_revenue.range_sum(day, day)
-        finally:
-            bk.daily_revenue.tracer = NULL_TRACER
-        fen = payload("fenwick_tree", f"revenue on {self.date} (prefix sums)", "O(log n)",
-                      bk.daily_revenue.snapshot(), t)
+        revenue = bk.daily_revenue.range_sum(day, day)
+        fen = payload("array", f"revenue on {self.date}", "O(1)", bk.daily_revenue.snapshot(day, day))
         return {
             "headline": "Tickets issued.",
             "screen": {
@@ -693,28 +687,28 @@ class StoryService:
                           [f"Bookings starting {DAY} on {TRAIN}", len(mine)],
                           [f"Revenue booked for {DAY} (all trains)", f"₹{revenue:,}"]],
                 "summary": [
-                    ["Typo in the station name", "Trie, fuzzy search with 1 edit"],
+                    ["Typo in the station name", "Binary search tree: key range, then 1-edit scan"],
                     ["\"Available\" but no berth free end to end", "Segment tree + bit array, greedy cover"],
                     ["Back loses the form", "Stack of booking steps"],
                     ["Family learns of a split only after paying", "Backtracking + hold before payment"],
                     ["Abandoned carts block seats", "Min-heap of holds by expiry, lazy deletion"],
                     ["Senior on an upper berth", "Hardest-first placement (lower berth for 60+)"],
                     ["Double click on Pay", "Hash table, idempotent confirm"],
-                    ["Waitlist stuck behind someone who doesn't fit", "Linked queue + max-heap, segment-wise promotion"],
-                    ["Find a ticket / report a day", "Hash table, B+ tree range scan, Fenwick prefix sums"],
+                    ["Waitlist stuck behind someone who doesn't fit", "Circular-list queue + max-heap, segment-wise promotion"],
+                    ["Find a ticket / report a day", "Hash table (double hashing), BST range walk, day array"],
                 ],
             },
             "explain": {
-                "short": "PNR: hash table, O(1). Day report: B+ tree range scan. Revenue: Fenwick prefix sums.",
+                "short": "PNR: hash table, O(1). Day report: BST range walk. Revenue: one array cell per day.",
                 "problem": "The ticket has to be found instantly by PNR, and the railway needs per-day reports "
                            "without scanning every booking.",
-                "fix": "PNR status is a hash-table get (chaining, O(1) average). The day's bookings come from a "
-                       f"B+ tree range scan: descend to the first leaf for {DAY}, then follow the leaf links. "
-                       "Revenue per day is a Fenwick tree prefix-sum difference.",
+                "fix": "PNR status is a hash-table get (open addressing with double hashing, O(1) average). "
+                       f"The day's bookings come from a BST range walk: keys are (journey date, PNR), so every "
+                       f"booking for {DAY} sits in one key range, visited in order. Revenue per day is one array cell.",
                 "structures": [
-                    _S("Hash table", "PNR → booking", "O(1) average"),
-                    _S("B+ tree", "bookings by date: range scan over linked leaves", "O(log n + k)"),
-                    _S("Fenwick tree", "revenue per day, prefix sums", "O(log n)"),
+                    _S("Hash table (double hashing)", "PNR → booking", "O(1) average"),
+                    _S("Binary search tree", "bookings by date: in-order range walk", "O(h + k)"),
+                    _S("Array", "revenue per day", "O(1)"),
                 ],
             },
             "inspector": [insp, bp, fen],

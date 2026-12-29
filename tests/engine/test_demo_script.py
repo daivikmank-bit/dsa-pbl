@@ -52,11 +52,10 @@ def test_step_search(rf, scen):
 def test_step_routes(rf, scen):
     d = scen["Results1:45"]
     structures = []
-    for mode in ("fastest", "cheapest", "fewest_changes"):
-        r, insp = rf.search.connecting_routes(d["from"], d["to"], mode)
-        assert r["path"][0] == d["from"] and r["path"][-1] == d["to"]
-        structures.append(insp["structure"])
-    assert structures == ["dijkstra", "dijkstra", "bfs"]
+    r, insp = rf.search.connecting_routes(d["from"], d["to"])
+    assert r["path"][0] == d["from"] and r["path"][-1] == d["to"]
+    structures.append(insp["structure"])
+    assert structures == ["bfs"]
 
 
 def test_step_one_berth_two_tickets(rf, scen):
@@ -102,7 +101,7 @@ def test_step_tatkal(rf, scen):
     race, _ = rf.tatkal.simulate(**dict(d, mode="race"))
     fair, insp = rf.tatkal.simulate(**dict(d, mode="fair"))
     assert fair["bot_share"] < race["bot_share"] / 3
-    assert {i["structure"] for i in insp} == {"min_heap", "circular_queue", "deque"}
+    assert {i["structure"] for i in insp} == {"min_heap", "circular_queue"}
 
 
 def test_step_cancel_promotes(rf, scen):
@@ -124,12 +123,12 @@ def test_step_admin(rf, scen):
     res, insp = rf.admin.block_track(*d["block"])
     assert res["cut_off"] == ["ASR"] and insp["structure"] == "dfs"
     res, insp = rf.admin.bookings(*d["range"])
-    assert res["count"] > 1000 and insp["structure"] == "bplus_tree"
+    assert res["count"] > 1000 and insp["structure"] == "bst"
     rev, _ = rf.admin.revenue(*d["range"])
     assert rev["total_bookings"] == res["count"]
     t = d["new_train"]
     res, _ = rf.admin.add_train(t["number"], t["name"], t["type"], t["route"], t["departs"])
-    assert res["avl"]["height"] < res["bst"]["height"]
+    assert res["balanced"]["height"] < res["bst"]["height"]
     for _ in range(2):
         rf.admin.undo()
     assert rf.admin.history() == []
