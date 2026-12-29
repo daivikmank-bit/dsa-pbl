@@ -344,3 +344,17 @@
   .ticket-main { grid-template-columns: 1fr; }
   .hero { padding: 40px 20px 110px; }
 }
+
+/* booking: the allotted berths drawn in their coach */
+.seat-diagram { margin-top: 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
+.hold > div:first-child { flex: 1; min-width: 0; }
+.seat-diagram .consist { margin: 0; }
+.seat-diagram .car { cursor: default; }
+.seat-diagram-scroll { overflow-x: auto; padding: 4px 0 12px; position: relative; }
+.seat-diagram .consist-track { overflow-x: auto; }
+.seat-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.b-pax-key { font-size: 0.65rem; background: var(--navy); color: #fff; padding: 0 4px; border-radius: 2px; }
+/* in the booking diagram the passenger tag sits inside its berth, not hanging below it */
+.seat-diagram .berth { height: auto; }
+.seat-diagram .berth .segbar { display: none; }
+.seat-diagram .b-pax { position: static; transform: none; display: block; margin-top: 1px; text-align: center; }

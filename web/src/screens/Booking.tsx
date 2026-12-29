@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import SeatDiagram from '../components/SeatDiagram'
 import { bookingApi, type Booking as BookingT, type Fare, type PassengerIn, type SeatView, type SessionState } from '../api/railfix'
 import type { InspectorPayload } from '../api/types'
 import { useSettings } from '../app/Settings'
@@ -115,8 +116,10 @@ export function Ticket({ b, highlight = [] }: { b: BookingT; highlight?: number[
   )
 }
 
+type Where = { names: string[]; ages: number[]; train: string; date: string; from: string; to: string }
+
 /** The berths the hold would take, shown before the fare (a dry run: nothing is held yet). */
-function SeatPreview({ v }: { v: SeatView }) {
+function SeatPreview({ v, where }: { v: SeatView; where: Where }) {
   if (v.error) return <div className="note bad">{v.error}. Go Back and pick again.</div>
   return (
     <div className={`note ${v.held.length ? 'ok' : 'bad'}`}>
@@ -127,6 +130,7 @@ function SeatPreview({ v }: { v: SeatView }) {
       {v.together && (v.together.same_bay
         ? <div><b>Seated together</b>: all {v.held.length} in one bay.</div>
         : <div className="bad-text"><b>Not together</b>: the best available is {v.together.bays} bays{v.waiting > 0 ? ' and a waitlist' : ''}. Go Back to try another train or class.</div>)}
+      {v.seats && <SeatDiagram seats={v.seats} {...where} />}
       <div className="tiny muted">Not held yet: "Hold berths and continue" reserves them for 10 minutes. If someone books first, you get the next best and see it before paying.</div>
     </div>
   )
@@ -218,6 +222,8 @@ export default function Booking() {
 
   const setP = (k: number, patch: Partial<PassengerIn>) => setPeople((ps) => ps.map((p, i) => (i === k ? { ...p, ...patch } : p)))
   const hold = session?.review?.hold
+  const booked = session?.passengers?.passengers ?? []
+  const where: Where = { names: booked.map((p) => p.name), ages: booked.map((p) => p.age), train: choice.train, date: choice.date, from: choice.from, to: choice.to }
   const total = session?.review?.fare.total ?? fare?.total
 
   return (
@@ -288,7 +294,7 @@ export default function Booking() {
 
             {!ticket && session?.step === 'review' && fare && (
               <motion.section key="fare" className="panel" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                {session.passengers?.seat_preview && <SeatPreview v={session.passengers.seat_preview} />}
+                {session.passengers?.seat_preview && <SeatPreview v={session.passengers.seat_preview} where={where} />}
                 <h2>Fare, line by line</h2>
                 <table className="data fare-table">
                   <tbody>
@@ -322,6 +328,7 @@ export default function Booking() {
                       {hold.together && (hold.together.same_bay
                         ? <div><b>Seated together</b>: all {hold.held.length} in one bay.</div>
                         : <div className="bad-text"><b>Not together</b>: the best we can hold is {hold.together.bays} bays{hold.waiting > 0 ? ' and a waitlist' : ''}. Go Back to try another train or class before paying.</div>)}
+                      {hold.seats && <SeatDiagram seats={hold.seats} {...where} />}
                       <div className="tiny muted">Nobody else can take {hold.held.length === 1 ? 'it' : 'them'} while you pay. The hold sits in a min-heap keyed by expiry time.</div>
                     </div>
                     <span className="hold-clock"><HoldClock seconds={hold.seconds_left} /></span>

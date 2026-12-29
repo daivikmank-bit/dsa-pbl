@@ -218,7 +218,7 @@ export interface TrainChoice {
   class: string
 }
 
-export interface SeatView { held: string[]; waiting: number; together?: { bays: number; same_bay: boolean }; error?: string }
+export interface SeatView { held: string[]; waiting: number; seats?: ({ coach: string; berth: number; type: string } | null)[]; together?: { bays: number; same_bay: boolean }; error?: string }
 
 export interface PassengersChoice {
   seat_preview?: SeatView
@@ -234,7 +234,7 @@ export interface SessionState {
   history: string[]
   train?: TrainChoice
   passengers?: PassengersChoice
-  review?: { fare: Fare; hold?: { held: string[]; waiting: number; seconds_left: number; together?: { bays: number; same_bay: boolean } } | null }
+  review?: { fare: Fare; hold?: (SeatView & { seconds_left: number }) | null }
   hold_expired?: boolean
 }
 

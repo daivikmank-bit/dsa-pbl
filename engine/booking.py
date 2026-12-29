@@ -597,7 +597,10 @@ class BookingService:
 
     def _seat_view(self, cls, berths, ps):
         got = [b for b in berths if b is not None]
-        view = {"held": [f"{b['coach']}-{b['berth']} {b['type']}" for b in got], "waiting": len(berths) - len(got)}
+        view = {"held": [f"{b['coach']}-{b['berth']} {b['type']}" for b in got], "waiting": len(berths) - len(got),
+                # one entry per passenger, in order, for the coach diagram (None = would be waitlisted)
+                "seats": [None if b is None else {"coach": b["coach"], "berth": b["berth"], "type": b["type"]}
+                          for b in berths]}
         if ps.get("together") and len(berths) > 1:
             # told before payment: did the group get one bay, or will it be split?
             lay = layout(cls)
