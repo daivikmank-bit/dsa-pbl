@@ -1,74 +1,90 @@
 /* messaging.c - passenger messaging system (Lab 3).
  *
- * outbox:  a queue of messages waiting to go out, in send order
- * inboxes: hash table recipient -> bounded queue; when it is full the oldest
- *          message is dequeued to make room
- * send O(1); deliver O(1) average per message. */
+ *   send() -> outbox queue -> deliver() -> the recipient's own inbox queue
+ *
+ * inbox[] is an array of queues. A hash table maps a PNR to its place in that array.
+ * A full inbox drops its oldest message. send O(1), deliver O(1) per message. */
 #include "rf.h"
 
-/* HOW IT WORKS
- *   send() -> outbox queue -> deliver() -> hash table[PNR] -> that PNR's inbox queue
- * It is built from two other lab structures: queue.c and hash_table.c. */
-typedef struct { Queue *outbox; Hash *inboxes; long limit; Item label; } Post;
+typedef struct {
+    Queue *outbox;
+    Queue **inbox;          /* one queue per recipient */
+    long count, cap;        /* inboxes in use, room in the array */
+    Hash *index;            /* PNR -> position in inbox[] */
+    long limit;             /* most messages one inbox keeps */
+    Item label;             /* names a message for the picture */
+} Post;
 
 Post *post_new(long inbox_limit, Item label)
 {
-    Post *p = rf_alloc(sizeof *p);
-    p->limit = inbox_limit;
-    p->label = label;                  /* borrowed */
+    Post *p = rf_alloc(sizeof(Post));
     p->outbox = queue_new(0, label);
-    p->inboxes = hash_new(8, 0);
+    p->cap = 8;
+    p->inbox = rf_alloc(p->cap * sizeof(Queue *));
+    p->index = hash_new(8, 0);
+    p->limit = inbox_limit;
+    p->label = label;
     return p;
 }
 
-/* the table stores each inbox's address as a whole number
- * Turn the stored number back into a pointer. */
-static Queue *as_queue(Item address) { return (Queue *)(intptr_t)item_as_int(address); }
-
 void post_free(Post *p)
 {
-    if (!p) return;
-    for (long i = 0; i < p->inboxes->cap; i++)
-        if (p->inboxes->slots[i].value) queue_free(as_queue(p->inboxes->slots[i].value));
-    hash_free(p->inboxes);
+    if (p == NULL) return;
+    for (long i = 0; i < p->count; i++) queue_free(p->inbox[i]);
+    free(p->inbox);
+    hash_free(p->index);
     queue_free(p->outbox);
     free(p);
 }
 
-/* a recipient's inbox, or NULL */
+/* A recipient's inbox, or NULL if they never got a message. */
 Queue *post_inbox(Post *p, Item to)
 {
-    Item none = item_int(0), address = hash_get(p->inboxes, to, none, NULL);
-    Queue *box = address ? as_queue(address) : NULL;
-    item_drop(address);
+    Item none = item_int(-1);
+    Item found = hash_get(p->index, to, none, NULL);
     item_drop(none);
-    return box;
+    if (found == NULL) return NULL;
+    long i = (long)item_as_int(found);
+    item_drop(found);
+    if (i < 0) return NULL;
+    return p->inbox[i];
 }
 
-/* First message for this PNR: create its inbox and remember it in the table. */
+/* First message for this recipient: make an inbox. */
 static Queue *open_inbox(Post *p, Item to)
 {
+    if (p->count == p->cap) {               /* array full: double it */
+        Queue **bigger = rf_alloc(2 * p->cap * sizeof(Queue *));
+        for (long i = 0; i < p->count; i++) bigger[i] = p->inbox[i];
+        free(p->inbox);
+        p->inbox = bigger;
+        p->cap *= 2;
+    }
     Queue *box = queue_new(p->limit, p->label);
-    Item address = item_int((intptr_t)box);
-    int bad = hash_put(p->inboxes, to, address, NULL);
-    item_drop(address);
-    if (bad) { queue_free(box); return NULL; }
+    p->inbox[p->count] = box;
+    Item position = item_int(p->count);
+    hash_put(p->index, to, position, NULL);
+    item_drop(position);
+    p->count++;
     return box;
 }
 
-/* Only queues the message; nothing reaches an inbox until deliver(). */
+/* Only queues the message; deliver() moves it on. */
 void post_send(Post *p, Item msg) { queue_enqueue(p->outbox, msg, NULL); }
 
-/* move every waiting message to its recipient's inbox, oldest first */
+/* Move every waiting message to its recipient's inbox, oldest first. */
 int post_deliver(Post *p, Item delivered, Tracer t)
 {
-    while (p->outbox->size) {
-        Item msg = queue_dequeue(p->outbox, NULL), to = item_field(msg, "to");
-        Queue *box = to ? post_inbox(p, to) : NULL;
-        if (to && !box && !failed()) box = open_inbox(p, to);
-        if (!box) { item_drop(to); item_drop(msg); return -1; }
-        if (queue_is_full(box)) {
-            /* Inbox full: the oldest message is at the head, so one dequeue makes room. */
+    while (p->outbox->size > 0) {
+        Item msg = queue_dequeue(p->outbox, NULL);
+        Item to = item_field(msg, "to");
+        if (to == NULL) {
+            item_drop(msg);
+            return -1;
+        }
+        Queue *box = post_inbox(p, to);
+        if (box == NULL) box = open_inbox(p, to);
+        if (queue_is_full(box)) {           /* make room: the oldest is at the head */
             Item old = queue_dequeue(box, NULL);
             STEP(t, "drop_oldest", "{s:N,s:O}", "id", item_field(old, "id"), "to", to);
             item_drop(old);
@@ -83,4 +99,4 @@ int post_deliver(Post *p, Item delivered, Tracer t)
 }
 
 Queue *post_outbox(Post *p) { return p->outbox; }
-long post_recipients(Post *p) { return p->inboxes->size; }
+long post_recipients(Post *p) { return p->count; }

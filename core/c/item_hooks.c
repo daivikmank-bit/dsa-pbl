@@ -58,7 +58,11 @@ int item_hash(Item item, uint64_t *h)
 }
 
 /* Call a Python function from C, e.g. the heap's key function. */
-Item item_apply(Item fn, Item x) { return fn ? PyObject_CallOneArg(PY(fn), PY(x)) : item_keep(x); }
+Item item_apply(Item fn, Item x)
+{
+    if (fn == NULL) return item_keep(x);
+    return PyObject_CallOneArg(PY(fn), PY(x));
+}
 
 int item_test(Item pred, Item x)
 {
@@ -79,10 +83,15 @@ Item item_str_n(const char *s, long n) { return PyUnicode_FromStringAndSize(s, n
 const char *item_cstr(Item x)
 {
     const char *s = PyUnicode_AsUTF8(PY(x));
-    return s ? s : "";
+    if (s == NULL) return "";
+    return s;
 }
 
-Item item_text(Item x) { return x ? (Item)PyObject_Str(PY(x)) : item_keep(Py_None); }
+Item item_text(Item x)
+{
+    if (x == NULL) return item_keep(Py_None);
+    return PyObject_Str(PY(x));
+}
 
 Item item_label(Item fn, Item x)
 {
@@ -101,7 +110,8 @@ static int is_scalar(PyObject *x)
 Item item_plain(Item x)
 {
     if (!x) return NULL;
-    return is_scalar(PY(x)) ? item_keep(x) : item_text(x);
+    if (is_scalar(PY(x))) return item_keep(x);
+    return item_text(x);
 }
 
 Item item_plain_deep(Item x)
@@ -147,24 +157,19 @@ int item_contains(Item box, Item x) { return PySequence_Contains(PY(box), PY(x))
 Item item_lookup(Item map, Item key) { return PyObject_GetItem(PY(map), PY(key)); }
 
 /* numbers ------------------------------------------------------------------------- */
-int item_number(Item x, Number *out)
+int item_as_double(Item x, double *out)
 {
-    if (PyLong_Check(PY(x))) {
-        int over = 0;
-        out->i = PyLong_AsLongLongAndOverflow(PY(x), &over);
-        if (!over) {
-            out->is_int = 1;
-            out->d = (double)out->i;
-            return failed() ? -1 : 0;
-        }
-    }
-    out->is_int = 0;
-    out->i = 0;
-    out->d = PyFloat_AsDouble(PY(x));
-    return failed() ? -1 : 0;
+    *out = PyFloat_AsDouble(PY(x));
+    if (failed()) return -1;
+    return 0;
 }
 
-Item number_item(Number n) { return n.is_int ? PyLong_FromLongLong(n.i) : PyFloat_FromDouble(n.d); }
+/* A whole number is given back as 749, not 749.0. */
+Item item_double(double v)
+{
+    if (v > -1e15 && v < 1e15 && v == (long long)v) return PyLong_FromLongLong((long long)v);
+    return PyFloat_FromDouble(v);
+}
 
 /* errors --------------------------------------------------------------------------- */
 /* Which Python exception to raise for each error kind; filled in by the core .py files at start-up. */

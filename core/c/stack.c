@@ -9,7 +9,8 @@
 Stack *stack_new(long capacity)
 {
     Stack *s = rf_alloc(sizeof *s);
-    s->cap = capacity > 1 ? capacity : 1;
+    s->cap = capacity;
+    if (s->cap < 1) s->cap = 1;
     s->data = rf_alloc(s->cap * sizeof(void *));
     return s;
 }
@@ -32,10 +33,16 @@ static void grow(Stack *s)
 void stack_put(Stack *s, void *x)
 {
     if (s->top == s->cap) grow(s);
-    s->data[s->top++] = x;
+    s->data[s->top] = x;
+    s->top++;
 }
 
-void *stack_take(Stack *s) { return s->top ? s->data[--s->top] : NULL; }
+void *stack_take(Stack *s)
+{
+    if (s->top == 0) return NULL;
+    s->top--;
+    return s->data[s->top];
+}
 
 void stack_free_raw(Stack *s)
 {
@@ -48,9 +55,10 @@ void stack_free_raw(Stack *s)
 /* The value as the UI should show it: apply the label function, then make it printable. */
 static Item shown(Item label, Item x)
 {
-    Item l = item_apply(label, x), p = item_plain(l);
-    item_drop(l);
-    return p;
+    Item named = item_apply(label, x);
+    Item printable = item_plain(named);
+    item_drop(named);
+    return printable;
 }
 
 /* Lab push: item_keep() tells Python "I am holding this object, do not delete it". */
@@ -60,7 +68,8 @@ void stack_push(Stack *s, Item x, Item label, Tracer t)
         grow(s);
         STEP(t, "grow", "{s:l}", "capacity", s->cap);
     }
-    s->data[s->top++] = item_keep(x);
+    s->data[s->top] = item_keep(x);
+    s->top++;
     STEP(t, "push", "{s:l,s:N}", "index", s->top - 1, "value", shown(label, x));
 }
 
@@ -68,7 +77,10 @@ void stack_push(Stack *s, Item x, Item label, Tracer t)
  * our hold on the object is handed to the caller together with the object. */
 Item stack_pop(Stack *s, Item label, Tracer t)
 {
-    if (!s->top) { fail(FAIL_STACK_EMPTY, "pop from empty stack"); return NULL; }
+    if (s->top == 0) {
+        fail(FAIL_STACK_EMPTY, "pop from empty stack");
+        return NULL;
+    }
     Item x = stack_take(s);
     STEP(t, "pop", "{s:l,s:N}", "index", s->top, "value", shown(label, x));
     return x;
@@ -77,14 +89,26 @@ Item stack_pop(Stack *s, Item label, Tracer t)
 /* Look at the top without removing it. Both the stack and the caller now hold it, so keep once more. */
 Item stack_peek(Stack *s)
 {
-    if (!s->top) { fail(FAIL_STACK_EMPTY, "peek at empty stack"); return NULL; }
+    if (s->top == 0) {
+        fail(FAIL_STACK_EMPTY, "peek at empty stack");
+        return NULL;
+    }
     return item_keep(s->data[s->top - 1]);
 }
 
-void stack_clear(Stack *s) { while (s->top) item_drop(stack_take(s)); }
+void stack_clear(Stack *s)
+{
+    while (s->top > 0) item_drop(stack_take(s));
+}
+
 long stack_len(Stack *s) { return s->top; }
 long stack_capacity(Stack *s) { return s->cap; }
-void stack_items(Stack *s, Item out) { for (long i = 0; i < s->top; i++) list_add(out, s->data[i]); }
+
+/* bottom to top */
+void stack_items(Stack *s, Item out)
+{
+    for (long i = 0; i < s->top; i++) list_add(out, s->data[i]);
+}
 
 /* Called when the Python Stack object is deleted: release the items, then the memory. */
 void stack_free(Stack *s)

@@ -52,8 +52,9 @@ def seat_group(free, bays, passengers, tracer=None, max_calls=50_000):
     need = [1 if p.get("need_lower") else 0 for p in passengers]
     prefs = ["LB" if p.get("need_lower") else p.get("pref") for p in passengers]
 
+    is_free = [bool(free(b) if callable(free) else free[b]) for b in berths]
     placed, info = [], _longs([0, 0, 0])
-    result = lib.seat_search(free if callable(free) else free.__getitem__, berths, types, _longs(starts), nb,
+    result = lib.seat_search(is_free, berths, types, _longs(starts), nb,
                              _longs(need), prefs, n, max_calls, placed, info, on(tracer_or_null(tracer)))
     span, start, calls = info
     if result == 1:

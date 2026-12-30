@@ -10,8 +10,22 @@
  *   [NDLS] <-> [BPL] <-> [PUNE] <-> [SBC]
  * Every node knows both neighbours, so a node can be removed or inserted after in
  * O(1) once we have it. linked = 1 while the node is in the list. */
-typedef struct RNode { Item value; long id; int linked; struct RNode *prev, *next; } RNode;
-typedef struct { RNode *head, *tail, *removed; long size, next_id; Item key; } RouteList;
+typedef struct RNode {
+    Item value;
+    long id;
+    int linked;
+    struct RNode *prev;
+    struct RNode *next;
+} RNode;
+
+typedef struct {
+    RNode *head;
+    RNode *tail;
+    RNode *removed;
+    long size;
+    long next_id;
+    Item key;               /* function that gives a stop's station code */
+} RouteList;
 
 RouteList *route_new(Item key)
 {
@@ -66,7 +80,10 @@ RNode *route_append(RouteList *r, Item value, Tracer t)
  * Four links change: two inside n, then one in each neighbour. */
 RNode *route_insert_after(RouteList *r, RNode *node, Item value, Tracer t)
 {
-    if (!node || !node->linked) { fail(FAIL_VALUE, "node is not in the list"); return NULL; }
+    if (node == NULL || !node->linked) {
+        fail(FAIL_VALUE, "node is not in the list");
+        return NULL;
+    }
     if (node == r->tail) return route_append(r, value, t);
     RNode *n = new_node(r, value);
     n->prev = node;
@@ -82,7 +99,10 @@ RNode *route_insert_after(RouteList *r, RNode *node, Item value, Tracer t)
  * or the tail, so that pointer moves instead. */
 Item route_remove(RouteList *r, RNode *n, Tracer t)
 {
-    if (!n || !n->linked) { fail(FAIL_VALUE, "node is not in the list"); return NULL; }
+    if (n == NULL || !n->linked) {
+        fail(FAIL_VALUE, "node is not in the list");
+        return NULL;
+    }
     if (n->prev) n->prev->next = n->next;
     else r->head = n->next;
     if (n->next) n->next->prev = n->prev;
@@ -128,9 +148,11 @@ RNode *route_find(RouteList *r, Item wanted, Tracer t)
 long route_index_of(RouteList *r, Item wanted)
 {
     long i = 0;
-    for (RNode *cur = r->head; cur; cur = cur->next, i++) {
+    for (RNode *cur = r->head; cur != NULL; cur = cur->next) {
         int hit = key_is(r, cur, wanted);
-        if (hit) return hit < 0 ? -1 : i;
+        if (hit < 0) return -1;
+        if (hit) return i;
+        i++;
     }
     return -1;
 }
@@ -155,8 +177,11 @@ int route_slice(RouteList *r, Item from_key, Item to_key, Item out, Tracer t)
 /* The prev pointers let us walk either way. */
 void route_values(RouteList *r, int backwards, Item out)
 {
-    for (RNode *cur = backwards ? r->tail : r->head; cur; cur = backwards ? cur->prev : cur->next)
-        list_add(out, cur->value);
+    if (backwards) {
+        for (RNode *cur = r->tail; cur != NULL; cur = cur->prev) list_add(out, cur->value);
+    } else {
+        for (RNode *cur = r->head; cur != NULL; cur = cur->next) list_add(out, cur->value);
+    }
 }
 
 void route_labels(RouteList *r, Item out)
@@ -168,7 +193,11 @@ void route_labels(RouteList *r, Item out)
 long route_len(RouteList *r) { return r->size; }
 RNode *route_head(RouteList *r) { return r->head; }
 RNode *route_tail(RouteList *r) { return r->tail; }
-RNode *rnode_next(RNode *n) { return n->linked ? n->next : NULL; }
+RNode *rnode_next(RNode *n)
+{
+    if (!n->linked) return NULL;            /* a removed node has no neighbours */
+    return n->next;
+}
 RNode *rnode_prev(RNode *n) { return n->prev; }
 long rnode_id(RNode *n) { return n->id; }
 Item rnode_value(RNode *n) { return item_keep(n->value); }

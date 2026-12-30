@@ -26,7 +26,7 @@ void queue_link(Queue *q, void *x)
 {
     QNode *n = rf_alloc(sizeof *n);
     n->value = x;
-    if (!q->tail) {
+    if (q->tail == NULL) {
         n->next = n;                      /* one node: points at itself */
     } else {
         n->next = q->tail->next;          /* new node -> head */
@@ -58,7 +58,11 @@ static void *unlink_after(Queue *q, QNode *prev, QNode *cur)
 }
 
 /* Dequeue = remove the node after the tail, which is the head. */
-void *queue_unlink(Queue *q) { return q->tail ? unlink_after(q, q->tail, q->tail->next) : NULL; }
+void *queue_unlink(Queue *q)
+{
+    if (q->tail == NULL) return NULL;
+    return unlink_after(q, q->tail, q->tail->next);
+}
 
 void queue_free_raw(Queue *q)
 {
@@ -74,7 +78,12 @@ void queue_free(Queue *q)
     free(q);
 }
 
-int queue_is_full(Queue *q) { return q->capacity && q->size >= q->capacity; }
+int queue_is_full(Queue *q)
+{
+    if (q->capacity == 0) return 0;         /* no limit */
+    return q->size >= q->capacity;
+}
+
 long queue_len(Queue *q) { return q->size; }
 
 /* Lab enqueue: overflow check, link the node, return the 0-based place in line. */
@@ -103,7 +112,10 @@ int queue_try_enqueue(Queue *q, Item x, Tracer t)
 /* Lab dequeue: underflow check, then unlink the head. First in, first out. */
 Item queue_dequeue(Queue *q, Tracer t)
 {
-    if (!q->tail) { fail(FAIL_QUEUE_EMPTY, "dequeue from empty queue"); return NULL; }
+    if (q->tail == NULL) {
+        fail(FAIL_QUEUE_EMPTY, "dequeue from empty queue");
+        return NULL;
+    }
     Item x = queue_unlink(q);
     STEP(t, "dequeue", "{s:N}", "value", item_label(q->key, x));
     return x;
@@ -111,8 +123,12 @@ Item queue_dequeue(Queue *q, Tracer t)
 
 Item queue_peek(Queue *q, int back)
 {
-    if (!q->tail) { fail(FAIL_QUEUE_EMPTY, "peek at empty queue"); return NULL; }
-    return item_keep(back ? q->tail->value : q->tail->next->value);
+    if (q->tail == NULL) {
+        fail(FAIL_QUEUE_EMPTY, "peek at empty queue");
+        return NULL;
+    }
+    if (back) return item_keep(q->tail->value);
+    return item_keep(q->tail->next->value);         /* the head */
 }
 
 /* does key(x) equal wanted? */
@@ -129,10 +145,15 @@ static int key_is(Item key, Item x, Item wanted)
 Item queue_remove(Queue *q, Item wanted, Item pred, Tracer t)
 {
     /* Start at the head with prev = tail, so removing the head needs no special case. */
-    QNode *prev = q->tail, *cur = prev ? prev->next : NULL;
-    for (long i = 0, n = q->size; i < n; i++) {
+    if (q->tail == NULL) return item_text(NULL);     /* None */
+    QNode *prev = q->tail;
+    QNode *cur = q->tail->next;
+    long n = q->size;
+    for (long i = 0; i < n; i++) {
         COUNT(t, "visits");
-        int hit = pred ? item_test(pred, cur->value) : key_is(q->key, cur->value, wanted);
+        int hit;
+        if (pred != NULL) hit = item_test(pred, cur->value);
+        else hit = key_is(q->key, cur->value, wanted);
         if (hit < 0) return NULL;
         if (hit) {
             Item x = unlink_after(q, prev, cur);
@@ -148,20 +169,26 @@ Item queue_remove(Queue *q, Item wanted, Item pred, Tracer t)
 /* "What is my waitlist number?" Walk from the head and count. O(n). */
 long queue_position(Queue *q, Item wanted)
 {
-    QNode *cur = q->tail ? q->tail->next : NULL;
-    for (long i = 0; i < q->size; i++, cur = cur->next) {
+    if (q->tail == NULL) return -1;
+    QNode *cur = q->tail->next;
+    for (long i = 0; i < q->size; i++) {
         int hit = key_is(q->key, cur->value, wanted);
         if (hit < 0) return -1;
         if (hit) return i;
+        cur = cur->next;
     }
     return -1;
 }
 
 void queue_front(Queue *q, long k, Item out)
 {
-    QNode *cur = q->tail ? q->tail->next : NULL;
+    if (q->tail == NULL) return;
+    QNode *cur = q->tail->next;
     /* Count nodes instead of testing for NULL: a circular list has no NULL at its end. */
-    for (long i = 0; i < q->size && i < k; i++, cur = cur->next) list_add(out, cur->value);
+    for (long i = 0; i < q->size && i < k; i++) {
+        list_add(out, cur->value);
+        cur = cur->next;
+    }
 }
 
 /* node access, for looking at the links */

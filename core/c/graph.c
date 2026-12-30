@@ -9,8 +9,21 @@
  *   heads[1] AGC  -> [to BPL] -> [to NDLS] -> NULL
  * Memory is O(V + E). A V x V matrix would be mostly empty: a station has only a few
  * tracks. `info` is the Python Edge object (km, minutes, train) for the caller. */
-typedef struct GEdge { long src, to; Item info; struct GEdge *next; } GEdge;
-typedef struct { Item *keys, *data; GEdge **heads; long n, cap; Hash *index; } Graph;
+typedef struct GEdge {
+    long src;
+    long to;
+    Item info;
+    struct GEdge *next;     /* next edge out of the same station */
+} GEdge;
+
+typedef struct {
+    Item *keys;             /* station code of each vertex */
+    Item *data;
+    GEdge **heads;          /* heads[v] = first edge out of vertex v */
+    long n;                 /* vertices in use */
+    long cap;               /* room in the three arrays */
+    Hash *index;            /* station code -> vertex number */
+} Graph;
 
 Graph *graph_new(void)
 {
@@ -46,7 +59,8 @@ void graph_free(Graph *g)
 /* Copy an array of pointers into a larger one. */
 static void *bigger(void *old, long n, long cap)
 {
-    void **a = old, **b = rf_alloc(cap * sizeof(void *));
+    void **a = old;
+    void **b = rf_alloc(cap * sizeof(void *));
     for (long i = 0; i < n; i++) b[i] = a[i];
     free(old);
     return b;
@@ -55,8 +69,10 @@ static void *bigger(void *old, long n, long cap)
 /* vertex number of key, -1 if it has none, -2 on error */
 long graph_find(Graph *g, Item key)
 {
-    Item missing = item_int(-1), v = hash_get(g->index, key, missing, NULL);
-    long out = v ? (long)item_as_int(v) : -2;
+    Item missing = item_int(-1);
+    Item v = hash_get(g->index, key, missing, NULL);
+    long out = -2;
+    if (v != NULL) out = (long)item_as_int(v);
     item_drop(v);
     item_drop(missing);
     return out;
@@ -96,7 +112,8 @@ void graph_link(Graph *g, long a, long b, Item info)
 
 static int check(Graph *g, long v)
 {
-    return v >= 0 && v < g->n ? 0 : fail(FAIL_INDEX, "vertex %ld outside 0..%ld", v, g->n - 1);
+    if (v < 0 || v >= g->n) return fail(FAIL_INDEX, "vertex %ld outside 0..%ld", v, g->n - 1);
+    return 0;
 }
 
 int graph_neighbours(Graph *g, long v, Item out)
@@ -122,8 +139,19 @@ void graph_edges(Graph *g, int directed, Item out)
 }
 
 long graph_len(Graph *g) { return g->n; }
-Item graph_key(Graph *g, long v) { return check(g, v) < 0 ? NULL : item_keep(g->keys[v]); }
-Item graph_data(Graph *g, long v) { return check(g, v) < 0 ? NULL : item_keep(g->data[v]); }
+
+Item graph_key(Graph *g, long v)
+{
+    if (check(g, v) < 0) return NULL;
+    return item_keep(g->keys[v]);
+}
+
+Item graph_data(Graph *g, long v)
+{
+    if (check(g, v) < 0) return NULL;
+    return item_keep(g->data[v]);
+}
+
 void graph_keys(Graph *g, Item out) { for (long v = 0; v < g->n; v++) list_add(out, g->keys[v]); }
 
 /* ---- BFS and DFS --------------------------------------------------------------- */
@@ -210,11 +238,15 @@ static void visit(Graph *g, long u, long c, long depth, long *comp, Hash *blocke
 /* recursive DFS; writes each vertex's component number to out, returns how many there are */
 long graph_components(Graph *g, Hash *blocked, Item out, Tracer t)
 {
-    long count = 0, *comp = rf_alloc(g->n * sizeof(long));
+    long count = 0;
+    long *comp = rf_alloc(g->n * sizeof(long));      /* component of each vertex, -1 = not visited */
     for (long v = 0; v < g->n; v++) comp[v] = -1;
     for (long v = 0; v < g->n; v++)
         /* Still unvisited after the earlier searches: it is cut off from them, so a new component starts. */
-        if (comp[v] == -1) visit(g, v, count++, 0, comp, blocked, t);
+        if (comp[v] == -1) {
+            visit(g, v, count, 0, comp, blocked, t);
+            count++;
+        }
     for (long v = 0; v < g->n; v++) list_emit(out, "l", comp[v]);
     free(comp);
     return count;

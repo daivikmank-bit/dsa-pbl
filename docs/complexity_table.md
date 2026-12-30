@@ -17,7 +17,7 @@ n = items stored, k = items returned, h = tree height, t = tokens, V/E = station
 | Binary search tree | Lab 10 | Train index; bookings by (date, PNR); station search; departures by time; platform slots | insert / search / delete O(h); floor / ceiling O(h); range O(h + k); build_balanced → h = log n | O(n) |
 | Doubly linked list | Supporting | A train's route (stops in order) | append_stop / insert_after / remove O(1); find / index_of O(n) | O(n) |
 | 2-D array | Supporting | Coach × berth seat matrix | get / set O(1); row view O(b) | O(c·b) |
-| Bit array | Supporting | Which route segments a berth is sold for | get / set / clear O(1); set_range / any_in / all_in O(k / word) | O(segments) |
+| Bit array | Supporting | Which route segments a berth is sold for | get / set / clear O(1); set_range / any_in / all_in O(k) for k segments | O(segments) |
 | Segment tree (lazy, max/min) | Supporting | Berths sold per route segment | range_add / query_max O(log n); build O(n) | O(n) |
 | Graph (adjacency list) | Supporting | Stations and tracks; ride graph | add edge O(1); neighbours O(deg) | O(V + E) |
 | BFS | Supporting | Connecting route with the fewest changes (lab queue) | O(V + E) | O(V) |

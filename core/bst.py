@@ -6,9 +6,7 @@ search (prefix = a key range), departures by time and platform occupancy.
 
 Inserting sorted keys makes it a linked list of height n. ``build_balanced``
 avoids that for data that arrives sorted: it inserts the middle key first, then
-the middles of each half (a level-order walk over index ranges, using the
-lab queue), giving height floor(log2 n). Written iteratively (explicit stack)
-so a skewed tree of 100k keys cannot overflow the call stack.
+does the same with each half (recursively), giving height floor(log2 n).
 
 | Method                               | Average      | Worst (skewed) |
 | ------------------------------------ | ------------ | -------------- |

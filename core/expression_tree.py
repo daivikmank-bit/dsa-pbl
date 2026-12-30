@@ -81,12 +81,12 @@ class ExpressionTree:
         return lib.expr_evaluate(self._c, env, on(self.tracer))
 
     def to_prefix(self):
-        """Pre-order walk (explicit stack): operator first, then its arguments. O(n)."""
+        """Pre-order walk (recursive): operator first, then its arguments. O(n)."""
         return fill(lib.expr_to_prefix, self._c)
 
     def to_infix(self):
         """Infix with only the brackets precedence needs."""
-        return lib.expr_infix(self._c)
+        return "".join(fill(lib.expr_infix, self._c))
 
     def breakdown(self, env):
         """The top-level terms joined by + (each with its value) and the total.
@@ -95,7 +95,7 @@ class ExpressionTree:
         for the fare panel.
         """
         total = self.evaluate(env)
-        return {"total": total, "terms": [{"term": t, "value": v} for t, v in fill(lib.expr_terms, self._c)]}
+        return {"total": total, "terms": [{"term": "".join(t), "value": v} for t, v in fill(lib.expr_terms, self._c)]}
 
     def snapshot(self):
         return {"type": "tree", "kind": "expression", "infix": self.to_infix(),

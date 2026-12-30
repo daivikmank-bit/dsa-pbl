@@ -54,9 +54,8 @@ long list_len(Item list);
 int  item_contains(Item box, Item x);
 Item item_lookup(Item map, Item key);
 
-typedef struct { int is_int; long long i; double d; } Number;
-int  item_number(Item x, Number *out);
-Item number_item(Number n);
+int  item_as_double(Item x, double *out);     /* 0, or -1 if x is not a number */
+Item item_double(double v);
 
 enum { FAIL_VALUE, FAIL_INDEX, FAIL_KEY, FAIL_ASSERT,
        FAIL_STACK_EMPTY, FAIL_QUEUE_EMPTY, FAIL_QUEUE_FULL, FAIL_HEAP_EMPTY, FAIL_FORMULA,
@@ -73,7 +72,11 @@ void trace_count(Tracer t, const char *name);
 
 /* ---- stack.c --------------------------------------------------------------- */
 /* data = the array, top = number of items, cap = how many fit before it must grow */
-typedef struct { void **data; long top, cap; } Stack;
+typedef struct {
+    void **data;
+    long top;
+    long cap;
+} Stack;
 Stack *stack_new(long capacity);
 void   stack_put(Stack *s, void *x);          /* plain pointers: used inside other structures */
 void  *stack_take(Stack *s);
@@ -81,8 +84,16 @@ void   stack_free_raw(Stack *s);
 
 /* ---- queue.c --------------------------------------------------------------- */
 /* tail->next is the head; there is no separate head pointer */
-typedef struct QNode { void *value; struct QNode *next; } QNode;
-typedef struct { QNode *tail; long size, capacity; Item key; } Queue;   /* capacity 0 = unbounded */
+typedef struct QNode {
+    void *value;
+    struct QNode *next;
+} QNode;
+typedef struct {
+    QNode *tail;
+    long size;
+    long capacity;                    /* 0 = no limit */
+    Item key;                         /* function that gives a value's name, or NULL */
+} Queue;
 Queue *queue_new(long capacity, Item key);
 void   queue_link(Queue *q, void *x);         /* plain pointers */
 void  *queue_unlink(Queue *q);
@@ -95,8 +106,20 @@ void   queue_free(Queue *q);
 
 /* ---- hash_table.c ------------------------------------------------------------ */
 /* one slot: its key, value, the key's full hash, and EMPTY / USED / DELETED */
-typedef struct { Item key, value; uint64_t hash; int state; } Slot;
-typedef struct { Slot *slots; long cap, size, tombstones, resizes; int linear; } Hash;
+typedef struct {
+    Item key;
+    Item value;
+    uint64_t hash;
+    int state;
+} Slot;
+typedef struct {
+    Slot *slots;
+    long cap;                         /* number of slots, a power of two */
+    long size;                        /* keys stored */
+    long tombstones;                  /* deleted slots */
+    long resizes;
+    int linear;                       /* 1 = linear probing, 0 = double hashing */
+} Hash;
 uint64_t fnv1a(const char *s, long n);
 uint64_t mix64(uint64_t x);
 Hash *hash_new(long capacity, int linear);
@@ -106,15 +129,26 @@ Item  hash_get(Hash *h, Item key, Item fallback, Tracer t);
 int   hash_contains(Hash *h, Item key, Tracer t);
 
 /* ---- binary_node.c: shared by the BST and the zone tree ------------------------ */
-/* one node of a binary tree: a key, a value, two children */
-typedef struct BinNode { Item key, value; struct BinNode *left, *right; } BinNode;
-/* a function to run on each node during a traversal */
-typedef void (*Visit)(BinNode *n, Item out);
-void bin_preorder(BinNode *root, Visit visit, Item out);
-void bin_inorder(BinNode *root, Visit visit, Item out);
-void bin_postorder(BinNode *root, Visit visit, Item out);
-void bin_levelorder(BinNode *root, Visit visit, Item out);
-long bin_height(BinNode *root);
-long bin_count_leaves(BinNode *root);
+/* One node of a binary tree. The BST uses key and value. The zone tree also uses id
+ * and parent, and calls its label the key. */
+typedef struct BinNode {
+    Item id;
+    Item key;
+    Item value;
+    struct BinNode *left;
+    struct BinNode *right;
+    struct BinNode *parent;
+    struct BinNode *next_removed;     /* zone tree: chain of removed nodes */
+    long number;                      /* number given to the node in the picture */
+} BinNode;
+BinNode *bin_new_node(Item id, Item key, Item value);
+void bin_free(BinNode *n);
+void bin_preorder(BinNode *n, Item out);
+void bin_inorder(BinNode *n, Item out);
+void bin_postorder(BinNode *n, Item out);
+void bin_levelorder(BinNode *root, Item out);
+void bin_walk(BinNode *root, int order, Item out);
+long bin_height(BinNode *n);
+long bin_count_leaves(BinNode *n);
 
 #endif

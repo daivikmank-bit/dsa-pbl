@@ -6,11 +6,18 @@
  *   coach 0: cells[0..3]   coach 1: cells[4..7]   coach 2: cells[8..11]
  *   (coach 1, berth 2) -> 1 * 4 + 2 = cells[6]
  * One block of memory, so finding a cell is one multiplication and one addition. */
-typedef struct { Item *cells; long coaches, berths; } Matrix;
+typedef struct {
+    Item *cells;
+    long coaches;
+    long berths;
+} Matrix;
 
 Matrix *matrix_new(long coaches, long berths, Item fill)
 {
-    if (coaches <= 0 || berths <= 0) { fail(FAIL_VALUE, "dimensions must be positive"); return NULL; }
+    if (coaches <= 0 || berths <= 0) {
+        fail(FAIL_VALUE, "dimensions must be positive");
+        return NULL;
+    }
     Matrix *m = rf_alloc(sizeof *m);
     m->coaches = coaches;
     m->berths = berths;

@@ -109,7 +109,7 @@ Lab 4 (polynomials) is not used.
 | C file | Class or function | Key methods | Time | Used for |
 | --- | --- | --- | --- | --- |
 | `segment_tree.c` | `SegmentTree` (lazy propagation) | `query_max(l, r)`, `range_add(l, r, v)` | O(log n) | Berths booked per route segment (see Booking engine) |
-| `bitarray.c` | `BitArray` | `set_range(i, j)`, `clear_range`, `any_in(i, j)` | O(n/64) | Which route segments a berth is booked for |
+| `bitarray.c` | `BitArray` | `set_range(i, j)`, `clear_range`, `any_in(i, j)` | O(k) for k segments | Which route segments a berth is booked for |
 | `array2d.c` | `SeatMatrix` | `get(coach, berth)`, `set`, `row(coach)` | O(1); row O(b) | Coach × berth layout |
 | `linked_list.c` | `RouteList` (doubly linked) | `append_stop`, `insert_after`, `remove`, `slice(from, to)` | O(1) insert, O(n) find | A train's stops in order |
 | `graph.c` | `Graph` (adjacency lists) | `add_edge`, `neighbours` | O(1); O(degree) | Track network and ride graph (one edge per train ride) |

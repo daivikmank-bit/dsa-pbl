@@ -1,33 +1,42 @@
-/* bitarray.c - fixed-size array of bits packed into 64-bit words.
- * get O(1); range operations O(n / 64): one mask per word touched. */
+/* bitarray.c - an array of bits, 64 of them packed into each word.
+ *
+ * One bit per route segment: 1 = berth sold on that segment, 0 = free.
+ * Bit i is in word i / 64, at position i % 64.
+ * One bit is O(1); a range of k bits is O(k). */
 #include "rf.h"
 
-/* HOW IT WORKS
- * One bit per route segment: 1 = berth sold on that segment, 0 = free.
- *   bit i lives in word i / 64, at position i % 64
- * A 64-bit word holds 64 segments, so one AND checks up to 64 of them at once. */
-typedef struct { uint64_t *words; long size, nwords; } Bits;
+typedef struct {
+    uint64_t *words;
+    long size;              /* number of bits */
+    long nwords;
+} Bits;
 
 Bits *bits_new(long size)
 {
-    if (size < 0) { fail(FAIL_VALUE, "size must be >= 0"); return NULL; }
-    Bits *b = rf_alloc(sizeof *b);
+    if (size < 0) {
+        fail(FAIL_VALUE, "size must be >= 0");
+        return NULL;
+    }
+    Bits *b = rf_alloc(sizeof(Bits));
     b->size = size;
-    /* Round up: 65 bits need 2 words. */
-    b->nwords = (size + 63) / 64;
-    if (!b->nwords) b->nwords = 1;
-    b->words = rf_alloc(b->nwords * sizeof *b->words);
+    b->nwords = size / 64 + 1;
+    b->words = rf_alloc(b->nwords * sizeof(uint64_t));      /* all bits start as 0 */
     return b;
 }
 
 void bits_free(Bits *b)
 {
-    if (!b) return;
+    if (b == NULL) return;
     free(b->words);
     free(b);
 }
 
-/* C does not check array bounds for us, so do it here. */
+/* 1ULL << p is a number with only bit p set. */
+static void set_bit(Bits *b, long i) { b->words[i / 64] |= 1ULL << (i % 64); }
+static void clear_bit(Bits *b, long i) { b->words[i / 64] &= ~(1ULL << (i % 64)); }
+static int get_bit(Bits *b, long i) { return (b->words[i / 64] >> (i % 64)) & 1; }
+
+/* C does not check array bounds, so we do. */
 static int check(Bits *b, long i)
 {
     if (i < 0 || i >= b->size) return fail(FAIL_INDEX, "bit %ld outside 0..%ld", i, b->size - 1);
@@ -37,61 +46,55 @@ static int check(Bits *b, long i)
 static int check_range(Bits *b, long i, long j)
 {
     if (i > j) return fail(FAIL_VALUE, "empty range %ld..%ld", i, j);
-    return check(b, i) < 0 || check(b, j) < 0 ? -1 : 0;
+    if (check(b, i) < 0) return -1;
+    return check(b, j);
 }
 
-/* the bits of word w that belong to i..j
- *
- * Example with i = 2, j = 4:  ...00011100
- *   ~0ULL >> (63 - (hi - lo))  gives hi - lo + 1 ones on the right:  ...00000111
- *   << lo                      moves them into place:                ...00011100
- * The first and last word are partly covered; words in between get all 64 ones. */
-static uint64_t mask_of(long w, long i, long j)
+int bits_get(Bits *b, long i)
 {
-    long lo = w == i / 64 ? i % 64 : 0;
-    long hi = w == j / 64 ? j % 64 : 63;
-    return (~0ULL >> (63 - (hi - lo))) << lo;
+    if (check(b, i) < 0) return -1;
+    return get_bit(b, i);
 }
 
-/* Shift the wanted bit to the right end, then keep only that bit. */
-static int bit(Bits *b, long i) { return (b->words[i / 64] >> (i % 64)) & 1; }
-int bits_get(Bits *b, long i) { return check(b, i) < 0 ? -1 : bit(b, i); }
-
-/* Sell segments i..j: OR turns the masked bits on and leaves the others alone. */
+/* Sell segments i..j. */
 int bits_set_range(Bits *b, long i, long j, Tracer t)
 {
     if (check_range(b, i, j) < 0) return -1;
-    for (long w = i / 64; w <= j / 64; w++) b->words[w] |= mask_of(w, i, j);
+    for (long k = i; k <= j; k++) set_bit(b, k);
     STEP(t, "set_range", "{s:l,s:l}", "lo", i, "hi", j);
     return 0;
 }
 
-/* Free segments i..j: AND with the inverted mask turns only those bits off. */
+/* Free segments i..j again. */
 int bits_clear_range(Bits *b, long i, long j, Tracer t)
 {
     if (check_range(b, i, j) < 0) return -1;
-    for (long w = i / 64; w <= j / 64; w++) b->words[w] &= ~mask_of(w, i, j);
+    for (long k = i; k <= j; k++) clear_bit(b, k);
     STEP(t, "clear_range", "{s:l,s:l}", "lo", i, "hi", j);
     return 0;
 }
 
-/* Is any segment of i..j already sold? If yes, the berth cannot be sold for this trip. */
+/* Is any segment in i..j already sold? */
 int bits_any_in(Bits *b, long i, long j, Tracer t)
 {
     if (check_range(b, i, j) < 0) return -1;
     int hit = 0;
-    for (long w = i / 64; w <= j / 64 && !hit; w++) hit = (b->words[w] & mask_of(w, i, j)) != 0;
+    for (long k = i; k <= j; k++) {
+        if (get_bit(b, k)) {
+            hit = 1;
+            break;
+        }
+    }
     STEP(t, "any_in", "{s:l,s:l,s:N}", "lo", i, "hi", j, "result", item_bool(hit));
     return hit;
 }
 
-/* All bits set means word AND mask gives back the whole mask. */
+/* Are all segments in i..j sold? */
 int bits_all_in(Bits *b, long i, long j)
 {
     if (check_range(b, i, j) < 0) return -1;
-    for (long w = i / 64; w <= j / 64; w++) {
-        uint64_t m = mask_of(w, i, j);
-        if ((b->words[w] & m) != m) return 0;
+    for (long k = i; k <= j; k++) {
+        if (!get_bit(b, k)) return 0;
     }
     return 1;
 }
@@ -99,22 +102,17 @@ int bits_all_in(Bits *b, long i, long j)
 long bits_count(Bits *b)
 {
     long total = 0;
-    for (long k = 0; k < b->nwords; k++)
-        /* w & (w - 1) removes the lowest 1, so the loop runs once per set bit, not 64 times. */
-        for (uint64_t w = b->words[k]; w; w &= w - 1) total++;   /* Kernighan: clear lowest set bit */
+    for (long k = 0; k < b->size; k++) total += get_bit(b, k);
     return total;
 }
 
-/* length of the run of clear bits around i..j
- *
- * Best fit: the berth with the SMALLEST free gap around the trip is chosen, so long
- * free stretches stay available for long journeys. */
+/* Length of the free stretch around i..j. The berth with the SMALLEST gap is chosen
+ * (best fit), which keeps long free stretches for long journeys. */
 long bits_free_gap(Bits *b, long i, long j)
 {
-    long lo = i, hi = j;
-    while (lo - 1 >= 0 && !bit(b, lo - 1)) lo--;
-    while (hi + 1 < b->size && !bit(b, hi + 1)) hi++;
-    return hi - lo + 1;
+    while (i > 0 && !get_bit(b, i - 1)) i--;
+    while (j < b->size - 1 && !get_bit(b, j + 1)) j++;
+    return j - i + 1;
 }
 
 Bits *bits_copy(Bits *b)
@@ -124,10 +122,11 @@ Bits *bits_copy(Bits *b)
     return c;
 }
 
+/* "0001110" */
 Item bits_string(Bits *b)
 {
-    char *s = rf_alloc(b->size + 1);
-    for (long i = 0; i < b->size; i++) s[i] = bit(b, i) ? '1' : '0';
+    char *s = rf_alloc(b->size + 1);        /* + 1 for the '\0' at the end */
+    for (long i = 0; i < b->size; i++) s[i] = '0' + get_bit(b, i);
     Item out = item_str(s);
     free(s);
     return out;

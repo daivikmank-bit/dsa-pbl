@@ -1,51 +1,37 @@
 /* expression_tree.c - fare formulas (Labs 1, 2 and 8).
  *
- *     tokenize  ->  to_postfix (operator stack)  ->  expression tree (operand stack)
- *     tree -> prefix form, and evaluation of a prefix expression with a stack
+ * Example:    a + b * c
+ *   tokens    a  +  b  *  c
+ *   postfix   a b c * +          (Lab 1: infix to postfix with a stack)
+ *   tree          +              (Lab 8: expression tree)
+ *               a   *
+ *                  b c
+ *   prefix    + a * b c          (Lab 2: evaluate a prefix expression)
  *
- * Operators + - * / ^ (^ is right-associative), unary minus ("neg"), brackets,
- * and max(a, b), min(a, b), round(a), ceil(a). Every step is O(n). */
+ * Operators + - * / ^, unary minus (written "neg"), brackets, and the functions
+ * max(a, b), min(a, b), round(a), ceil(a). Every step is O(n). */
 #include <math.h>
-#include <stdarg.h>
-#include <stdio.h>
 #include <string.h>
 #include "rf.h"
 
-/* plain ASCII, whatever the system language is (isalpha() depends on it) */
-static int is_digit(int c) { return c >= '0' && c <= '9'; }
-static int is_letter(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
-
-/* ---- tokens ---------------------------------------------------------------------- */
-/* EXAMPLE USED BELOW:  a + b * c
- *   tokens    a  +  b  *  c
- *   postfix   a b c * +          (Lab 1)
- *   tree          +              (Lab 8)
- *               a   *
- *                  b c
- *   prefix    + a * b c          (Lab 2) */
-static int one_of(const char *tok, const char *const *set)
-{
-    for (; *set; set++)
-        if (strcmp(tok, *set) == 0) return 1;
-    return 0;
-}
+/* ---- tokens -------------------------------------------------------------------- */
+static int is(const char *a, const char *b) { return strcmp(a, b) == 0; }
+static int is_digit(char c) { return c >= '0' && c <= '9'; }
+static int is_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
 
 static int is_operator(const char *tok)
 {
-    static const char *const set[] = {"+", "-", "*", "/", "^", "neg", NULL};
-    return one_of(tok, set);
+    return is(tok, "+") || is(tok, "-") || is(tok, "*") || is(tok, "/") || is(tok, "^") || is(tok, "neg");
 }
 
 static int is_function(const char *tok)
 {
-    static const char *const set[] = {"max", "min", "round", "ceil", NULL};
-    return one_of(tok, set);
+    return is(tok, "max") || is(tok, "min") || is(tok, "round") || is(tok, "ceil");
 }
 
-static int is(const char *tok, const char *what) { return strcmp(tok, what) == 0; }
 static int is_number(const char *tok) { return is_digit(tok[0]) || tok[0] == '.'; }
 
-/* binding strength of an operator; 99 for operands and function calls */
+/* Higher = binds tighter. Operands and functions are never split, so they get 99. */
 static int precedence(const char *tok)
 {
     if (is(tok, "+") || is(tok, "-")) return 1;
@@ -55,42 +41,46 @@ static int precedence(const char *tok)
     return 99;
 }
 
-static int arity(const char *tok) { return is(tok, "neg") || is(tok, "round") || is(tok, "ceil") ? 1 : 2; }
+/* How many arguments an operator or function takes. */
+static int arity(const char *tok)
+{
+    if (is(tok, "neg") || is(tok, "round") || is(tok, "ceil")) return 1;
+    return 2;
+}
 
-/* Cut the text into numbers, names, operators and brackets. Spaces are skipped. */
+/* Cut the text into tokens. s points at the current character, n = length of the token. */
 int expr_tokenize(Item text, Item out)
 {
     const char *s = item_cstr(text);
-    int after_value = 0;           /* tells binary minus from unary */
+    int after_value = 0;                    /* was the last token a value or ")"? */
     if (failed()) return -1;
-    while (*s) {
-        unsigned char ch = (unsigned char)*s;
+    while (*s != '\0') {
         long n = 1;
-        if (strchr(" \t\r\n\v\f", ch)) {
+        if (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') {
             s++;
             continue;
         }
-        if (is_digit(ch) || ch == '.') {
-            int dots = 0, digits = 0;
-            for (n = 0; is_digit(s[n]) || s[n] == '.'; n++) s[n] == '.' ? dots++ : digits++;
-            if (dots > 1 || !digits) return fail(FAIL_FORMULA, "bad number '%.*s'", (int)n, s);
-            after_value = 1;
-        } else if (is_letter(ch) || ch == '_') {
-            while ((is_letter(s[n]) || is_digit(s[n])) || s[n] == '_') n++;
-            after_value = 1;
-        } else if (strchr("+-*/^(),", ch)) {
-            /* A minus after a value subtracts (a - b); anywhere else it negates (-a, 3 * -a). */
-            if (ch == '-' && !after_value) {
-                list_emit(out, "s", "neg");
-                s++;
-                continue;
+        if (is_digit(*s) || *s == '.') {                    /* a number */
+            int dots = 0;
+            n = 0;
+            while (is_digit(s[n]) || s[n] == '.') {
+                if (s[n] == '.') dots++;
+                n++;
             }
-            after_value = ch == ')';
+            if (dots > 1 || dots == n) return fail(FAIL_FORMULA, "bad number '%.*s'", (int)n, s);
+            after_value = 1;
+        } else if (is_letter(*s)) {                         /* a name */
+            while (is_letter(s[n]) || is_digit(s[n])) n++;
+            after_value = 1;
+        } else if (*s == '-' && !after_value) {             /* -a, not b - a */
+            list_emit(out, "s", "neg");
+            s++;
+            continue;
+        } else if (strchr("+-*/^(),", *s) != NULL) {        /* an operator or bracket */
+            after_value = (*s == ')');
         } else {
-            while (((unsigned char)s[n] & 0xC0) == 0x80) n++;      /* rest of a UTF-8 character */
-            char bad[8] = {0};
-            memcpy(bad, s, n < 7 ? n : 7);
-            return fail(FAIL_FORMULA, "unexpected character '%s'", bad);
+            while ((s[n] & 0xC0) == 0x80) n++;      /* a symbol like the rupee sign is several bytes */
+            return fail(FAIL_FORMULA, "unexpected character '%.*s'", (int)n, s);
         }
         Item tok = item_str_n(s, n);
         list_add(out, tok);
@@ -100,369 +90,339 @@ int expr_tokenize(Item text, Item out)
     return 0;
 }
 
-/* ---- infix -> postfix (shunting-yard) ------------------------------------------------ */
-static const char *top_of(Stack *ops) { return ops->top ? item_cstr(ops->data[ops->top - 1]) : ""; }
+/* ---- Lab 1: infix to postfix ------------------------------------------------------ */
+/* Text on top of the operator stack, "" if it is empty. */
+static const char *top_of(Stack *ops)
+{
+    if (ops->top == 0) return "";
+    return item_cstr(ops->data[ops->top - 1]);
+}
 
-/* pop operators to the output until "(" is on top; 0 if there is no "(" */
+/* Pop to the output until "(" is on top. Returns 0 if there is no "(". */
 static int pop_to_bracket(Stack *ops, Item out)
 {
-    while (ops->top && !is(top_of(ops), "(")) list_add(out, stack_take(ops));
+    while (ops->top > 0 && !is(top_of(ops), "(")) list_add(out, stack_take(ops));
     return ops->top > 0;
 }
 
-static Item copy_of(Item list)
+/* Copies for the step-by-step replay. */
+static Item copy_list(Item list)
 {
-    Item c = list_new();
-    for (long i = 0; i < list_len(list); i++) list_add(c, list_at(list, i));
-    return c;
+    Item copy = list_new();
+    for (long i = 0; i < list_len(list); i++) list_add(copy, list_at(list, i));
+    return copy;
 }
 
-static Item stack_list(Stack *s)
+static Item copy_stack(Stack *s)
 {
-    Item c = list_new();
-    for (long i = 0; i < s->top; i++) list_add(c, s->data[i]);
-    return c;
+    Item copy = list_new();
+    for (long i = 0; i < s->top; i++) list_add(copy, s->data[i]);
+    return copy;
 }
 
-/* Lab 1. Read left to right:
- *   operand   -> straight to the output
- *   operator  -> first pop stacked operators that bind tighter (or equally, unless
- *                right-associative), then push this one
- *   (         -> push
- *   )         -> pop to the output until the matching (
- * At the end, pop whatever is left. For a + b * c: * binds tighter than +, so + waits
- * on the stack and comes out last. */
-int expr_to_postfix(Item tokens, Item out, Tracer t)
+/* Should the operator on the stack come out before `tok` goes in?
+ * Yes if it binds tighter. If equal: a - b - c means (a - b) - c, so yes;
+ * but 2 ^ 3 ^ 2 means 2 ^ (3 ^ 2), so not for ^. */
+static int comes_first(const char *on_stack, const char *tok)
 {
-    Stack *ops = stack_new(8);
-    const char *error = NULL;
-    for (long k = 0; k < list_len(tokens) && !error; k++) {
+    if (!is_operator(on_stack)) return 0;
+    if (precedence(on_stack) > precedence(tok)) return 1;
+    return precedence(on_stack) == precedence(tok) && !is(tok, "^");
+}
+
+/* operand -> output;  operator -> pop those that come first, then push;
+ * ( -> push;  ) -> pop until (;  at the end pop everything. */
+static int to_postfix(Item tokens, Item out, Stack *ops, Tracer t)
+{
+    for (long k = 0; k < list_len(tokens); k++) {
         Item item = list_at(tokens, k);
         const char *tok = item_cstr(item);
         if (is_function(tok) || is(tok, "neg") || is(tok, "(")) {
             stack_put(ops, item);
         } else if (is_operator(tok)) {
-            int p = precedence(tok), right = is(tok, "^");
-            while (is_operator(top_of(ops))) {
-                int q = precedence(top_of(ops));
-                /* Equal precedence: a - b - c must pop, giving (a - b) - c. But 2 ^ 3 ^ 2 must not
-                 * pop, giving 2 ^ (3 ^ 2), so ^ stops here. */
-                if (q < p || (q == p && right)) break;
-                list_add(out, stack_take(ops));
-            }
+            while (comes_first(top_of(ops), tok)) list_add(out, stack_take(ops));
             stack_put(ops, item);
         } else if (is(tok, ",")) {
-            if (!pop_to_bracket(ops, out)) error = "comma outside a function call";
+            if (!pop_to_bracket(ops, out)) return fail(FAIL_FORMULA, "comma outside a function call");
         } else if (is(tok, ")")) {
-            if (!pop_to_bracket(ops, out)) {
-                error = "unbalanced ')'";
-            } else {
-                stack_take(ops);                              /* the "(" */
-                /* That bracket closed a function call such as max( ... ), so the function comes out now. */
-                if (is_function(top_of(ops))) list_add(out, stack_take(ops));
-            }
+            if (!pop_to_bracket(ops, out)) return fail(FAIL_FORMULA, "unbalanced ')'");
+            stack_take(ops);                                /* throw away the "(" */
+            if (is_function(top_of(ops))) list_add(out, stack_take(ops));   /* end of max( ... ) */
         } else {
-            list_add(out, item);                              /* number or variable */
+            list_add(out, item);                            /* number or variable */
         }
-        if (!error)
-            STEP(t, "token", "{s:O,s:N,s:N}", "token", item, "output", copy_of(out), "stack", stack_list(ops));
+        STEP(t, "token", "{s:O,s:N,s:N}", "token", item, "output", copy_list(out), "stack", copy_stack(ops));
     }
-    while (ops->top && !error) {
+    while (ops->top > 0) {
         Item item = stack_take(ops);
-        if (is(item_cstr(item), "(")) error = "unbalanced '('";
-        else list_add(out, item);
+        if (is(item_cstr(item), "(")) return fail(FAIL_FORMULA, "unbalanced '('");
+        list_add(out, item);
     }
+    STEP(t, "done", "{s:N}", "output", copy_list(out));
+    return 0;
+}
+
+int expr_to_postfix(Item tokens, Item out, Tracer t)
+{
+    Stack *ops = stack_new(8);
+    int result = to_postfix(tokens, out, ops, t);
     stack_free_raw(ops);
-    if (error) return fail(FAIL_FORMULA, "%s", error);
-    STEP(t, "done", "{s:N}", "output", copy_of(out));
-    return failed() ? -1 : 0;
+    return result;
 }
 
-/* ---- arithmetic ------------------------------------------------------------------------
- * Whole numbers stay whole (3 * 4 is 12, not 12.0) unless they no longer fit. */
-static Number whole(long long i) { return (Number){1, i, (double)i}; }
-static Number real(double d) { return (Number){0, 0, d}; }
-
-static int to_whole(double d, Number *out)
+/* ---- arithmetic -------------------------------------------------------------------- */
+/* Do one operation on a (and b). Returns 0, or -1 on error. */
+static int apply_op(const char *tok, double a, double b, double *result)
 {
-    if (!(fabs(d) < 9.2e18)) return fail(FAIL_FORMULA, "number too large");
-    *out = whole((long long)d);
-    return 0;
-}
-
-/* a ^ b. Whole numbers use square-and-multiply: 2^10 needs about 4 rounds, not 10. */
-static int power(Number a, Number b, Number *out)
-{
-    if (a.is_int && b.is_int && b.i >= 0) {
-        long long r = 1, base = a.i;
-        int over = 0;
-        for (long long e = b.i; e && !over; e >>= 1) {        /* square and multiply */
-            if (e & 1) over |= __builtin_mul_overflow(r, base, &r);
-            if (e > 1) over |= __builtin_mul_overflow(base, base, &base);
-        }
-        *out = over ? real(pow(a.d, b.d)) : whole(r);
-        return 0;
+    if (is(tok, "+")) *result = a + b;
+    else if (is(tok, "-")) *result = a - b;
+    else if (is(tok, "*")) *result = a * b;
+    else if (is(tok, "/")) {
+        if (b == 0) return fail(FAIL_FORMULA, "division by zero");
+        *result = a / b;
     }
-    if (a.d == 0 && b.d < 0) return fail(FAIL_FORMULA, "division by zero");
-    if (a.d < 0 && floor(b.d) != b.d) return fail(FAIL_FORMULA, "root of a negative number");
-    *out = real(pow(a.d, b.d));
+    else if (is(tok, "^")) *result = pow(a, b);
+    else if (is(tok, "neg")) *result = -a;
+    else if (is(tok, "max")) *result = fmax(a, b);
+    else if (is(tok, "min")) *result = fmin(a, b);
+    else if (is(tok, "round")) *result = floor(a + 0.5);
+    else *result = ceil(a);
+    if (!isfinite(*result)) return fail(FAIL_FORMULA, "'%s' has no usable result", tok);
     return 0;
 }
 
-/* Do one operation. __builtin_*_overflow reports if a whole-number result does not fit. */
-static int apply_op(const char *tok, const Number *a, Number *out)
-{
-    int both = a[0].is_int && (arity(tok) == 1 || a[1].is_int);
-    long long r;
-    if (is(tok, "+")) {
-        *out = both && !__builtin_add_overflow(a[0].i, a[1].i, &r) ? whole(r) : real(a[0].d + a[1].d);
-    } else if (is(tok, "-")) {
-        *out = both && !__builtin_sub_overflow(a[0].i, a[1].i, &r) ? whole(r) : real(a[0].d - a[1].d);
-    } else if (is(tok, "*")) {
-        *out = both && !__builtin_mul_overflow(a[0].i, a[1].i, &r) ? whole(r) : real(a[0].d * a[1].d);
-    } else if (is(tok, "/")) {
-        if (a[1].d == 0) return fail(FAIL_FORMULA, "division by zero");
-        *out = real(a[0].d / a[1].d);
-    } else if (is(tok, "^")) {
-        return power(a[0], a[1], out);
-    } else if (is(tok, "neg")) {
-        *out = both && !__builtin_sub_overflow(0LL, a[0].i, &r) ? whole(r) : real(-a[0].d);
-    } else if (is(tok, "max")) {
-        *out = (both ? a[0].i >= a[1].i : a[0].d >= a[1].d) ? a[0] : a[1];
-    } else if (is(tok, "min")) {
-        *out = (both ? a[0].i <= a[1].i : a[0].d <= a[1].d) ? a[0] : a[1];
-    } else if (is(tok, "round")) {
-        return to_whole(floor(a[0].d + 0.5), out);
-    } else {
-        if (a[0].is_int) *out = a[0];
-        else return to_whole(ceil(a[0].d), out);
-    }
-    return 0;
-}
-
-/* a number token, or a variable's value from env */
-static int operand(Item item, Item env, Number *out)
+/* The value of a number token, or of a variable looked up in env. */
+static int operand(Item item, Item env, double *result)
 {
     const char *tok = item_cstr(item);
     if (is_number(tok)) {
-        *out = real(strtod(tok, NULL));
+        *result = strtod(tok, NULL);
         return 0;
     }
     int known = item_contains(env, item);
     if (known < 0) return -1;
     if (!known) return fail(FAIL_FORMULA, "no value for '%s'", tok);
     Item v = item_lookup(env, item);
-    if (!v) return -1;
-    int bad = item_number(v, out);
+    if (v == NULL) return -1;
+    int status = item_as_double(v, result);
     item_drop(v);
-    return bad;
+    return status;
 }
 
-/* ---- evaluation of a prefix expression ----------------------------------------------------
- * Scan right to left: push operands; an operator pops its arguments (first popped =
- * first argument) and pushes the result.
- *
- * Lab 2, for + a * b c, reading from the right:
+/* ---- Lab 2: evaluate a prefix expression --------------------------------------------- */
+/* Read from right to left. For + a * b c:
  *   c -> push,  b -> push,  * -> pop b and c, push b*c,  a -> push,
- *   + -> pop a and b*c, push the answer. One value must be left at the end. */
-Item expr_eval_prefix(Item prefix, Item env, Tracer t)
+ *   + -> pop a and b*c, push the answer. One value must be left. */
+static int eval_prefix(Item prefix, Item env, double *st, Tracer t)
 {
-    long n = list_len(prefix), top = 0;
-    int ok = 1;
-    Number *st = rf_alloc(n * sizeof *st);                    /* operand stack */
-    for (long k = n - 1; k >= 0 && ok; k--) {
+    long top = 0;                           /* st[] is the operand stack */
+    for (long k = list_len(prefix) - 1; k >= 0; k--) {
         Item item = list_at(prefix, k);
         const char *tok = item_cstr(item);
-        Number v = whole(0);
+        double result = 0;
         if (is_operator(tok) || is_function(tok)) {
             int args = arity(tok);
-            if (top < args) {
-                fail(FAIL_FORMULA, "'%s' is missing an operand", tok);
-                ok = 0;
-                break;
-            }
-            Number a[2] = {st[top - 1], args == 2 ? st[top - 2] : whole(0)};
-            top -= args;
-            ok = apply_op(tok, a, &v) == 0;
-            if (ok && t) {
-                Item shown = list_new();
-                for (int i = 0; i < args; i++) list_emit(shown, "N", number_item(a[i]));
-                STEP(t, "apply", "{s:O,s:N,s:N,s:l}", "token", item, "args", shown,
-                     "value", number_item(v), "depth", top);
-            }
+            if (top < args) return fail(FAIL_FORMULA, "'%s' is missing an operand", tok);
+            double a = st[--top];           /* first popped = first argument */
+            double b = 0;
+            if (args == 2) b = st[--top];
+            if (apply_op(tok, a, b, &result) < 0) return -1;
+            if (args == 2)
+                STEP(t, "apply", "{s:O,s:[NN],s:N,s:l}", "token", item,
+                     "args", item_double(a), item_double(b), "value", item_double(result), "depth", top);
+            else
+                STEP(t, "apply", "{s:O,s:[N],s:N,s:l}", "token", item,
+                     "args", item_double(a), "value", item_double(result), "depth", top);
         } else {
-            ok = operand(item, env, &v) == 0;
-            if (ok) STEP(t, "push", "{s:O,s:N,s:l}", "token", item, "value", number_item(v), "depth", top);
+            if (operand(item, env, &result) < 0) return -1;
+            STEP(t, "push", "{s:O,s:N,s:l}", "token", item, "value", item_double(result), "depth", top);
         }
-        st[top++] = v;
+        st[top++] = result;
     }
-    if (ok && top != 1) {
-        fail(FAIL_FORMULA, "prefix expression does not reduce to one value");
-        ok = 0;
-    }
-    Item result = ok ? number_item(st[0]) : NULL;
-    free(st);
-    return result;
-}
-
-/* ---- the tree -------------------------------------------------------------------------------- */
-/* Leaf: a number or variable, nargs = 0. Inner node: an operator with 1 or 2 arguments. */
-typedef struct Expr { Item token; long id; int nargs, has_value; struct Expr *arg[2]; Number value; } Expr;
-typedef struct { Expr *nodes, *root; long n; } ExprTree;      /* nodes live in one block */
-
-void expr_free(ExprTree *t)
-{
-    if (!t) return;
-    for (long i = 0; i < t->n; i++) item_drop(t->nodes[i].token);
-    free(t->nodes);
-    free(t);
-}
-
-/* operands are pushed; an operator pops its arguments and pushes a new node
- *
- * Lab 8: like evaluating postfix, but the stack holds nodes instead of numbers. For
- * a b c * +:  * takes c and b as children, then + takes that node and a. */
-ExprTree *expr_from_postfix(Item postfix)
-{
-    ExprTree *t = rf_alloc(sizeof *t);
-    t->n = list_len(postfix);
-    t->nodes = rf_alloc(t->n * sizeof(Expr));
-    Stack *st = stack_new(8);
-    for (long i = 0; i < t->n && !failed(); i++) {
-        Expr *e = &t->nodes[i];
-        e->token = item_keep(list_at(postfix, i));
-        e->id = i + 1;
-        const char *tok = item_cstr(e->token);
-        if (is_operator(tok) || is_function(tok)) {
-            e->nargs = arity(tok);
-            if (st->top < e->nargs) {
-                fail(FAIL_FORMULA, "'%s' is missing an operand", tok);
-                break;
-            }
-            /* The top of the stack is the LAST argument, so fill arg[] from the end. */
-            for (int k = e->nargs - 1; k >= 0; k--) e->arg[k] = stack_take(st);
-        }
-        stack_put(st, e);
-    }
-    if (!failed() && st->top != 1) fail(FAIL_FORMULA, "formula does not reduce to one value");
-    if (!failed()) t->root = stack_take(st);
-    stack_free_raw(st);
-    if (failed()) { expr_free(t); return NULL; }
-    return t;
-}
-
-/* post-order; every node keeps its value for the breakdown
- * The children must be known before the operator can be applied: that is postorder. */
-static int eval(Expr *e, Item env, Tracer t)
-{
-    Number a[2] = {whole(0), whole(0)};
-    for (int k = 0; k < e->nargs; k++) {
-        if (eval(e->arg[k], env, t) < 0) return -1;
-        a[k] = e->arg[k]->value;
-    }
-    int bad = e->nargs ? apply_op(item_cstr(e->token), a, &e->value) : operand(e->token, env, &e->value);
-    if (bad) return -1;
-    e->has_value = 1;
-    STEP(t, "eval", "{s:l,s:O,s:N}", "node", e->id, "token", e->token, "value", number_item(e->value));
+    if (top != 1) return fail(FAIL_FORMULA, "prefix expression does not reduce to one value");
     return 0;
 }
 
-Item expr_evaluate(ExprTree *t, Item env, Tracer tr)
+Item expr_eval_prefix(Item prefix, Item env, Tracer t)
 {
-    return eval(t->root, env, tr) < 0 ? NULL : number_item(t->root->value);
+    double *st = rf_alloc((list_len(prefix) + 1) * sizeof(double));
+    Item answer = NULL;
+    if (eval_prefix(prefix, env, st, t) == 0) answer = item_double(st[0]);
+    free(st);
+    return answer;
 }
 
-/* pre-order: operator first, then its arguments */
-void expr_to_prefix(ExprTree *t, Item out)
+/* ---- Lab 8: expression tree ------------------------------------------------------------ */
+typedef struct Expr {
+    Item token;             /* operator, function, number or variable */
+    long id;
+    double value;           /* filled in by evaluate */
+    int has_value;
+    struct Expr *left;      /* first argument, NULL for a leaf */
+    struct Expr *right;     /* second argument, NULL if there is only one */
+} Expr;
+
+static void free_node(Expr *e)
+{
+    if (e == NULL) return;
+    free_node(e->left);
+    free_node(e->right);
+    item_drop(e->token);
+    free(e);
+}
+
+void expr_free(Expr *root) { free_node(root); }
+
+/* Like evaluating postfix, but the stack holds nodes, not numbers. For a b c * +:
+ * * takes c and b as children, then + takes that node and a.
+ * The last argument is on top of the stack, so the right child is popped first. */
+static int build(Item postfix, Stack *st)
+{
+    for (long i = 0; i < list_len(postfix); i++) {
+        Item item = list_at(postfix, i);
+        const char *tok = item_cstr(item);
+        int args = 0;
+        if (is_operator(tok) || is_function(tok)) args = arity(tok);
+        if (st->top < args) return fail(FAIL_FORMULA, "'%s' is missing an operand", tok);
+        Expr *e = rf_alloc(sizeof(Expr));
+        e->token = item_keep(item);
+        e->id = i + 1;
+        if (args == 2) e->right = stack_take(st);
+        if (args >= 1) e->left = stack_take(st);
+        stack_put(st, e);
+    }
+    if (failed()) return -1;
+    if (st->top != 1) return fail(FAIL_FORMULA, "formula does not reduce to one value");
+    return 0;
+}
+
+Expr *expr_from_postfix(Item postfix)
 {
     Stack *st = stack_new(8);
-    stack_put(st, t->root);
-    while (st->top) {
-        Expr *e = stack_take(st);
-        list_add(out, e->token);
-        for (int k = e->nargs - 1; k >= 0; k--) stack_put(st, e->arg[k]);
-    }
+    Expr *root = NULL;
+    if (build(postfix, st) == 0) root = stack_take(st);
+    while (st->top > 0) free_node(stack_take(st));          /* left over after an error */
     stack_free_raw(st);
+    return root;
 }
 
-static void variables(Expr *e, Item out)
+/* Postorder: work out the children first, then this node. */
+static int eval(Expr *e, Item env, Tracer t)
 {
-    if (!e->nargs && !is_number(item_cstr(e->token)) && !item_contains(out, e->token)) list_add(out, e->token);
-    for (int k = 0; k < e->nargs; k++) variables(e->arg[k], out);
+    if (e->left == NULL) {
+        if (operand(e->token, env, &e->value) < 0) return -1;
+    } else {
+        double b = 0;
+        if (eval(e->left, env, t) < 0) return -1;
+        if (e->right != NULL) {
+            if (eval(e->right, env, t) < 0) return -1;
+            b = e->right->value;
+        }
+        if (apply_op(item_cstr(e->token), e->left->value, b, &e->value) < 0) return -1;
+    }
+    e->has_value = 1;
+    STEP(t, "eval", "{s:l,s:O,s:N}", "node", e->id, "token", e->token, "value", item_double(e->value));
+    return 0;
 }
 
-void expr_variables(ExprTree *t, Item out) { variables(t->root, out); }
-
-/* sprintf into new memory */
-static char *join(const char *fmt, ...)
+Item expr_evaluate(Expr *root, Item env, Tracer t)
 {
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(NULL, 0, fmt, ap);
-    va_end(ap);
-    char *s = rf_alloc(n + 1);
-    va_start(ap, fmt);
-    vsnprintf(s, n + 1, fmt, ap);
-    va_end(ap);
-    return s;
+    if (eval(root, env, t) < 0) return NULL;
+    return item_double(root->value);
 }
 
-/* infix with only the brackets precedence needs; the caller frees the text
- * Tree back to readable text, for the fare panel. */
-static char *infix(Expr *e)
+/* Preorder gives the prefix form: operator first, then its arguments. */
+void expr_to_prefix(Expr *e, Item out)
+{
+    if (e == NULL) return;
+    list_add(out, e->token);
+    expr_to_prefix(e->left, out);
+    expr_to_prefix(e->right, out);
+}
+
+/* The variables used, each once. */
+void expr_variables(Expr *e, Item out)
+{
+    if (e == NULL) return;
+    if (e->left == NULL && !is_number(item_cstr(e->token)) && !item_contains(out, e->token))
+        list_add(out, e->token);
+    expr_variables(e->left, out);
+    expr_variables(e->right, out);
+}
+
+/* ---- tree back to infix text -------------------------------------------------------------- */
+/* Does this argument of `parent` need brackets around it? */
+static int needs_brackets(const char *parent, Expr *arg, int is_right)
+{
+    const char *tok = item_cstr(arg->token);
+    if (precedence(tok) != precedence(parent)) return precedence(tok) < precedence(parent);
+    if (!is_right) return is(parent, "^");                  /* (a ^ b) ^ c */
+    if (is(parent, "^")) return 0;                          /* a ^ b ^ c */
+    if (is(parent, tok) && (is(parent, "+") || is(parent, "*"))) return 0;     /* a + b + c */
+    return 1;                                               /* a - (b - c) */
+}
+
+/* Add the pieces of the text to the list `out`; Python joins them. */
+static void infix(Expr *e, Item out);
+
+static void infix_arg(Expr *arg, int brackets, Item out)
+{
+    if (brackets) list_emit(out, "s", "(");
+    infix(arg, out);
+    if (brackets) list_emit(out, "s", ")");
+}
+
+static void infix(Expr *e, Item out)
 {
     const char *tok = item_cstr(e->token);
-    char *l, *r = NULL, *out;
-    if (!e->nargs) return join("%s", tok);
-    l = infix(e->arg[0]);
-    if (e->nargs == 2) r = infix(e->arg[1]);
-    if (is_function(tok)) {
-        out = r ? join("%s(%s, %s)", tok, l, r) : join("%s(%s)", tok, l);
-    } else if (is(tok, "neg")) {
-        out = join(e->arg[0]->nargs ? "-(%s)" : "-%s", l);
-    } else {
-        const char *rt = item_cstr(e->arg[1]->token);
-        int p = precedence(tok), lp = precedence(item_cstr(e->arg[0]->token)), rp = precedence(rt);
-        /* (a ^ b) ^ c keeps its brackets; a - (b - c) and a / (b * c) keep theirs */
-        int same_ok = (is(tok, "+") || is(tok, "*")) && is(rt, tok);
-        int lb = lp < p || (lp == p && is(tok, "^"));
-        int rb = rp < p || (rp == p && !is(tok, "^") && !same_ok);
-        out = join("%s%s%s %s %s%s%s", lb ? "(" : "", l, lb ? ")" : "", tok, rb ? "(" : "", r, rb ? ")" : "");
+    if (e->left == NULL) {                                  /* number or variable */
+        list_add(out, e->token);
+    } else if (is_function(tok)) {                          /* max(a, b) */
+        list_emit(out, "s", tok);
+        list_emit(out, "s", "(");
+        infix(e->left, out);
+        if (e->right != NULL) {
+            list_emit(out, "s", ", ");
+            infix(e->right, out);
+        }
+        list_emit(out, "s", ")");
+    } else if (is(tok, "neg")) {                            /* -a or -(a + b) */
+        list_emit(out, "s", "-");
+        infix_arg(e->left, e->left->left != NULL, out);
+    } else {                                                /* a + b */
+        infix_arg(e->left, needs_brackets(tok, e->left, 0), out);
+        list_emit(out, "s", " ");
+        list_emit(out, "s", tok);
+        list_emit(out, "s", " ");
+        infix_arg(e->right, needs_brackets(tok, e->right, 1), out);
     }
-    free(l);
-    free(r);
-    return out;
 }
 
-static Item infix_item(Expr *e)
-{
-    char *s = infix(e);
-    Item out = item_str(s);
-    free(s);
-    return out;
-}
+void expr_infix(Expr *root, Item out) { infix(root, out); }
 
-Item expr_infix(ExprTree *t) { return infix_item(t->root); }
-
-/* the top-level terms joined by +, as (infix, value) */
-static void terms(Expr *e, Item out)
+/* The parts joined by + at the top of the formula, as (text pieces, value).
+ * They become the lines of the fare panel. */
+void expr_terms(Expr *e, Item out)
 {
     if (is(item_cstr(e->token), "+")) {
-        terms(e->arg[0], out);
-        terms(e->arg[1], out);
-    } else {
-        list_emit(out, "(NN)", infix_item(e), number_item(e->value));
+        expr_terms(e->left, out);
+        expr_terms(e->right, out);
+        return;
     }
+    Item text = list_new();
+    infix(e, text);
+    list_emit(out, "(NN)", text, item_double(e->value));
 }
 
-void expr_terms(ExprTree *t, Item out) { terms(t->root, out); }
-
-static Item describe(Expr *e)
+/* The whole tree as nested records, for the picture. */
+Item expr_describe(Expr *e)
 {
-    Item kids = list_new();
-    for (int k = 0; k < e->nargs; k++) list_emit(kids, "N", describe(e->arg[k]));
+    Item children = list_new();
+    Item value;
+    if (e->left != NULL) list_emit(children, "N", expr_describe(e->left));
+    if (e->right != NULL) list_emit(children, "N", expr_describe(e->right));
+    if (e->has_value) value = item_double(e->value);
+    else value = item_text(NULL);                           /* None: not evaluated yet */
     return item_build("{s:l,s:O,s:N,s:N}", "id", e->id, "label", e->token,
-                      "value", e->has_value ? number_item(e->value) : item_text(NULL), "children", kids);
+                      "value", value, "children", children);
 }
-
-Item expr_describe(ExprTree *t) { return describe(t->root); }

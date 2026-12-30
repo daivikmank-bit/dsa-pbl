@@ -41,7 +41,7 @@ TABLE = [
     ("2-D array", "Supporting", "core/array2d.py", "Coach × berth seat matrix",
      "get / set O(1); row view O(b)", "O(c·b)"),
     ("Bit array", "Supporting", "core/bitarray.py", "Which route segments a berth is sold for",
-     "get / set / clear O(1); set_range / any_in / all_in O(k / word)", "O(segments)"),
+     "get / set / clear O(1); set_range / any_in / all_in O(k) for k segments", "O(segments)"),
     ("Segment tree (lazy, max/min)", "Supporting", "core/segment_tree.py", "Berths sold per route segment",
      "range_add / query_max O(log n); build O(n)", "O(n)"),
     ("Graph (adjacency list)", "Supporting", "core/graph.py", "Stations and tracks; ride graph",

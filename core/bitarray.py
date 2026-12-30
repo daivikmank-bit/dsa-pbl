@@ -6,8 +6,8 @@ segment k (station k -> station k+1) is taken.
 | Method                | Time      |
 | --------------------- | --------- |
 | get / set / clear     | O(1)      |
-| set_range / clear_range / any_in / all_in | O(n/64) |
-| count                 | O(n/64)   |
+| set_range / clear_range / any_in / all_in | O(k) for k bits |
+| count                 | O(n)      |
 | free_gap              | O(n) worst case |
 Space: O(n/64) words.
 """
@@ -39,23 +39,23 @@ class BitArray:
 
     # ranges -------------------------------------------------------------
     def set_range(self, i, j):
-        """Set bits i..j inclusive. O(n/64)."""
+        """Set bits i..j inclusive. O(k) for k bits."""
         lib.bits_set_range(self._c, i, j, on(self.tracer))
 
     def clear_range(self, i, j):
-        """Clear bits i..j inclusive. O(n/64)."""
+        """Clear bits i..j inclusive. O(k) for k bits."""
         lib.bits_clear_range(self._c, i, j, on(self.tracer))
 
     def any_in(self, i, j):
-        """True if any bit in i..j is set. O(n/64)."""
+        """True if any bit in i..j is set. O(k) for k bits."""
         return lib.bits_any_in(self._c, i, j, on(self.tracer)) == 1
 
     def all_in(self, i, j):
-        """True if every bit in i..j is set. O(n/64)."""
+        """True if every bit in i..j is set. O(k) for k bits."""
         return lib.bits_all_in(self._c, i, j) == 1
 
     def count(self):
-        """Number of set bits. O(n/64) words, popcount per word."""
+        """Number of set bits. O(n)."""
         return lib.bits_count(self._c)
 
     def free_gap(self, i, j):

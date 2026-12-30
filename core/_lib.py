@@ -111,7 +111,7 @@ seat_search c:ooopipoiiopp
 
 expr_tokenize c:oo       expr_to_postfix c:oop    expr_eval_prefix o:oop   expr_free v:p
 expr_from_postfix p:o    expr_evaluate o:pop      expr_to_prefix v:po      expr_variables v:po
-expr_infix o:p           expr_terms v:po          expr_describe o:p
+expr_infix v:po          expr_terms v:po          expr_describe o:p
 """
 
 

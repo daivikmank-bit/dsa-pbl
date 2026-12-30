@@ -44,8 +44,8 @@ uint64_t hash_key(Item key)
     return h;
 }
 
-/* m is a power of two, so h & (m - 1) is the same as h % m, only faster. */
-static long first_slot(uint64_t h, long m) { return (long)(h & (uint64_t)(m - 1)); }
+/* Turn a hash into a slot number 0 .. m - 1. */
+static long first_slot(uint64_t h, long m) { return h % m; }
 
 /* Linear probing: always step 1, so keys pile up in clusters.
  * Double hashing: the step comes from a second hash, so two keys that collide at the
@@ -53,7 +53,8 @@ static long first_slot(uint64_t h, long m) { return (long)(h & (uint64_t)(m - 1)
 static long step_size(Hash *t, uint64_t h)
 {
     if (t->linear) return 1;
-    return (long)((mix64(h ^ 0x9E3779B97F4A7C15ULL) | 1) & (uint64_t)(t->cap - 1));
+    uint64_t second = mix64(h ^ 0x9E3779B97F4A7C15ULL) | 1;
+    return second % t->cap;
 }
 
 Hash *hash_new(long capacity, int linear)
@@ -78,11 +79,17 @@ void hash_free(Hash *h)
     free(h);
 }
 
-typedef struct { long at, free, probes; } Found;   /* slot of the key or -1, first free slot or -1 */
+/* What a search found. */
+typedef struct {
+    long at;                /* slot of the key, or -1 */
+    long free;              /* first slot where it could go, or -1 */
+    long probes;            /* slots looked at */
+} Found;
 
 static Item shown_key(Slot *s)
 {
-    return s->state == DELETED ? item_str("<deleted>") : item_text(s->key);
+    if (s->state == DELETED) return item_str("<deleted>");
+    return item_text(s->key);
 }
 
 /* Follow the key's probe sequence. Returns -1 if comparing keys failed.
@@ -93,10 +100,12 @@ static Item shown_key(Slot *s)
  *   USED slot     -> compare; if it is another key, keep going */
 static int locate(Hash *h, Item key, uint64_t hash, Found *f, Tracer t)
 {
-    long i = first_slot(hash, h->cap), step = step_size(h, hash);
-    f->at = f->free = -1;
+    long i = first_slot(hash, h->cap);
+    long step = step_size(h, hash);
+    f->at = -1;
+    f->free = -1;
     f->probes = 0;
-    for (long k = 0; k < h->cap; k++, i = (i + step) & (h->cap - 1)) {
+    for (long k = 0; k < h->cap; k++) {
         Slot *s = &h->slots[i];
         f->probes++;
         COUNT(t, "probes");
@@ -111,8 +120,12 @@ static int locate(Hash *h, Item key, uint64_t hash, Found *f, Tracer t)
             /* Stored hashes are compared first: cheap, and nearly always enough to rule a key out. */
             int eq = item_equal(s->key, key);
             if (eq < 0) return -1;
-            if (eq) { f->at = i; return 0; }
+            if (eq) {
+                f->at = i;
+                return 0;
+            }
         }
+        i = (i + step) % h->cap;            /* next slot, wrapping round at the end */
     }
     return 0;
 }
@@ -128,8 +141,9 @@ static void resize(Hash *h, long new_cap, Tracer t)
     h->tombstones = 0;
     for (long k = 0; k < old_cap; k++) {
         if (old[k].state != USED) continue;
-        long i = first_slot(old[k].hash, new_cap), step = step_size(h, old[k].hash);
-        while (h->slots[i].state != EMPTY) i = (i + step) & (new_cap - 1);
+        long i = first_slot(old[k].hash, new_cap);
+        long step = step_size(h, old[k].hash);
+        while (h->slots[i].state != EMPTY) i = (i + step) % new_cap;
         h->slots[i] = old[k];
     }
     free(old);
@@ -139,8 +153,10 @@ static void resize(Hash *h, long new_cap, Tracer t)
 
 static void trace_hash(Hash *h, Item key, uint64_t hash, Tracer t)
 {
+    const char *probing = "double";
+    if (h->linear) probing = "linear";
     STEP(t, "hash", "{s:N,s:l,s:s}", "key", item_text(key), "slot", first_slot(hash, h->cap),
-         "probing", h->linear ? "linear" : "double");
+         "probing", probing);
 }
 
 /* Insert or overwrite. Average O(1). */
@@ -180,20 +196,23 @@ static long find(Hash *h, Item key, Tracer t)
     Found f;
     if (item_hash(key, &hash) < 0) return -2;
     trace_hash(h, key, hash, t);
-    return locate(h, key, hash, &f, t) < 0 ? -2 : f.at;
+    if (locate(h, key, hash, &f, t) < 0) return -2;
+    return f.at;
 }
 
 Item hash_get(Hash *h, Item key, Item fallback, Tracer t)
 {
     long i = find(h, key, t);
     if (i == -2) return NULL;
-    return item_keep(i < 0 ? fallback : h->slots[i].value);
+    if (i < 0) return item_keep(fallback);
+    return item_keep(h->slots[i].value);
 }
 
 int hash_contains(Hash *h, Item key, Tracer t)
 {
     long i = find(h, key, t);
-    return i == -2 ? -1 : i >= 0;
+    if (i == -2) return -1;
+    return i >= 0;
 }
 
 /* Remove key and hand back its value. Missing: the fallback, or KeyError if that is NULL. */
@@ -201,14 +220,17 @@ Item hash_delete(Hash *h, Item key, Item fallback, Tracer t)
 {
     uint64_t hash;
     Found f;
-    if (item_hash(key, &hash) < 0 || locate(h, key, hash, &f, NULL) < 0) return NULL;
+    if (item_hash(key, &hash) < 0) return NULL;
+    if (locate(h, key, hash, &f, NULL) < 0) return NULL;
     if (f.at < 0) {
         if (!fallback) fail_key(key);
         return item_keep(fallback);
     }
     Slot *s = &h->slots[f.at];
-    Item value = s->value, old_key = s->key;
-    s->key = s->value = NULL;
+    Item value = s->value;
+    Item old_key = s->key;
+    s->key = NULL;
+    s->value = NULL;
     /* Leave a tombstone, not EMPTY. */
     s->state = DELETED;
     h->size--;
@@ -225,7 +247,8 @@ void hash_items(Hash *h, int what, Item out)
         Slot *s = &h->slots[i];
         if (s->state != USED) continue;
         if (what == 0) list_emit(out, "(OO)", s->key, s->value);
-        else list_add(out, what == 1 ? s->key : s->value);
+        else if (what == 1) list_add(out, s->key);
+        else list_add(out, s->value);
     }
 }
 
@@ -233,12 +256,14 @@ void hash_items(Hash *h, int what, Item out)
  * For the UI: the same walk as locate(), writing down each slot. */
 static long probe_path(Hash *h, Item key, uint64_t hash, Item out)
 {
-    long i = first_slot(hash, h->cap), step = step_size(h, hash);
-    for (long k = 0; k < h->cap; k++, i = (i + step) & (h->cap - 1)) {
+    long i = first_slot(hash, h->cap);
+    long step = step_size(h, hash);
+    for (long k = 0; k < h->cap; k++) {
         Slot *s = &h->slots[i];
         if (out) list_emit(out, "l", i);
         if (s->state == EMPTY) return k + 1;
         if (s->state == USED && s->hash == hash && item_equal(s->key, key)) return k + 1;
+        i = (i + step) % h->cap;
     }
     return h->cap;
 }
@@ -246,7 +271,8 @@ static long probe_path(Hash *h, Item key, uint64_t hash, Item out)
 long hash_probe_path(Hash *h, Item key, Item out)
 {
     uint64_t hash;
-    return item_hash(key, &hash) < 0 ? -1 : probe_path(h, key, hash, out);
+    if (item_hash(key, &hash) < 0) return -1;
+    return probe_path(h, key, hash, out);
 }
 
 /* slot of the k-th probe for key, whatever is stored there */
@@ -254,7 +280,7 @@ long hash_probe_slot(Hash *h, Item key, long k)
 {
     uint64_t hash;
     if (item_hash(key, &hash) < 0) return -1;
-    return (first_slot(hash, h->cap) + k * step_size(h, hash)) & (h->cap - 1);
+    return (first_slot(hash, h->cap) + k * step_size(h, hash)) % h->cap;
 }
 
 /* Quality check: how far the unluckiest key is from its first slot. */
@@ -272,9 +298,11 @@ long hash_longest_probe(Hash *h)
 /* one slot for the picture: {"index", "key", "state"} */
 Item hash_describe_slot(Hash *h, long i)
 {
-    static const char *names[] = {"empty", "used", "deleted"};
     Slot *s = &h->slots[i];
-    return item_build("{s:l,s:N,s:s}", "index", i, "key", shown_key(s), "state", names[s->state]);
+    const char *state = "empty";
+    if (s->state == USED) state = "used";
+    if (s->state == DELETED) state = "deleted";
+    return item_build("{s:l,s:N,s:s}", "index", i, "key", shown_key(s), "state", state);
 }
 
 long hash_len(Hash *h) { return h->size; }
