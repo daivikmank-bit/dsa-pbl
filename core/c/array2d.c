@@ -2,6 +2,10 @@
  * index = coach * berths + berth, so get / set are O(1). */
 #include "rf.h"
 
+/* HOW IT WORKS (3 coaches x 4 berths, row-major)
+ *   coach 0: cells[0..3]   coach 1: cells[4..7]   coach 2: cells[8..11]
+ *   (coach 1, berth 2) -> 1 * 4 + 2 = cells[6]
+ * One block of memory, so finding a cell is one multiplication and one addition. */
 typedef struct { Item *cells; long coaches, berths; } Matrix;
 
 Matrix *matrix_new(long coaches, long berths, Item fill)
@@ -11,6 +15,7 @@ Matrix *matrix_new(long coaches, long berths, Item fill)
     m->coaches = coaches;
     m->berths = berths;
     m->cells = rf_alloc(coaches * berths * sizeof(Item));
+    /* Every cell starts with the same value, and each cell holds it separately. */
     for (long i = 0; i < coaches * berths; i++) m->cells[i] = item_keep(fill);
     return m;
 }
@@ -23,6 +28,7 @@ void matrix_free(Matrix *m)
     free(m);
 }
 
+/* The row-major formula, after checking that the coach and berth exist. */
 static long index_of(Matrix *m, long coach, long berth)
 {
     if (coach < 0 || coach >= m->coaches || berth < 0 || berth >= m->berths)
@@ -30,6 +36,7 @@ static long index_of(Matrix *m, long coach, long berth)
     return coach * m->berths + berth;
 }
 
+/* Keep the new value BEFORE dropping the old one: they may be the same object. */
 static void put(Matrix *m, long i, Item value)
 {
     Item old = m->cells[i];
@@ -37,6 +44,7 @@ static void put(Matrix *m, long i, Item value)
     item_drop(old);
 }
 
+/* O(1): no searching, only the index formula. */
 Item matrix_get(Matrix *m, long coach, long berth, Tracer t)
 {
     long i = index_of(m, coach, berth);
@@ -54,6 +62,7 @@ int matrix_set(Matrix *m, long coach, long berth, Item value, Tracer t)
     return 0;
 }
 
+/* A coach's berths sit next to each other, so a row is one straight run of cells. */
 int matrix_row(Matrix *m, long coach, Item out, Tracer t)
 {
     long start = index_of(m, coach, 0);

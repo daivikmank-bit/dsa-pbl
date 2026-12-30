@@ -6,6 +6,9 @@
  * send O(1); deliver O(1) average per message. */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *   send() -> outbox queue -> deliver() -> hash table[PNR] -> that PNR's inbox queue
+ * It is built from two other lab structures: queue.c and hash_table.c. */
 typedef struct { Queue *outbox; Hash *inboxes; long limit; Item label; } Post;
 
 Post *post_new(long inbox_limit, Item label)
@@ -18,7 +21,8 @@ Post *post_new(long inbox_limit, Item label)
     return p;
 }
 
-/* the table stores each inbox's address as a whole number */
+/* the table stores each inbox's address as a whole number
+ * Turn the stored number back into a pointer. */
 static Queue *as_queue(Item address) { return (Queue *)(intptr_t)item_as_int(address); }
 
 void post_free(Post *p)
@@ -41,6 +45,7 @@ Queue *post_inbox(Post *p, Item to)
     return box;
 }
 
+/* First message for this PNR: create its inbox and remember it in the table. */
 static Queue *open_inbox(Post *p, Item to)
 {
     Queue *box = queue_new(p->limit, p->label);
@@ -51,6 +56,7 @@ static Queue *open_inbox(Post *p, Item to)
     return box;
 }
 
+/* Only queues the message; nothing reaches an inbox until deliver(). */
 void post_send(Post *p, Item msg) { queue_enqueue(p->outbox, msg, NULL); }
 
 /* move every waiting message to its recipient's inbox, oldest first */
@@ -62,6 +68,7 @@ int post_deliver(Post *p, Item delivered, Tracer t)
         if (to && !box && !failed()) box = open_inbox(p, to);
         if (!box) { item_drop(to); item_drop(msg); return -1; }
         if (queue_is_full(box)) {
+            /* Inbox full: the oldest message is at the head, so one dequeue makes room. */
             Item old = queue_dequeue(box, NULL);
             STEP(t, "drop_oldest", "{s:N,s:O}", "id", item_field(old, "id"), "to", to);
             item_drop(old);

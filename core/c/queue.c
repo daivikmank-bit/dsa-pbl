@@ -6,6 +6,13 @@
  * Both O(1); searching or removing in the middle is O(n). */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *      tail --------------------+
+ *                               v
+ *      [a] -> [b] -> [c] -> [d]        head = tail->next = a
+ *       ^-------------------+
+ * Why keep only the tail? From the tail we reach the head in one step, so both
+ * ends are O(1) with a single pointer. With only a head, enqueue would be O(n). */
 Queue *queue_new(long capacity, Item key)
 {
     Queue *q = rf_alloc(sizeof *q);
@@ -14,6 +21,7 @@ Queue *queue_new(long capacity, Item key)
     return q;
 }
 
+/* Enqueue at the back. Order matters: point the new node at the head BEFORE changing tail->next. */
 void queue_link(Queue *q, void *x)
 {
     QNode *n = rf_alloc(sizeof *n);
@@ -28,7 +36,13 @@ void queue_link(Queue *q, void *x)
     q->size++;
 }
 
-/* unlink cur, the node after prev */
+/* unlink cur, the node after prev
+ *
+ * Shared by dequeue and remove. A singly linked node cannot see the one before it,
+ * so the caller passes prev as well. Three cases:
+ *   1. only node      -> the queue becomes empty (tail = NULL)
+ *   2. cur is tail    -> bypass it and move tail back to prev
+ *   3. anywhere else  -> just bypass it */
 static void *unlink_after(Queue *q, QNode *prev, QNode *cur)
 {
     void *x = cur->value;
@@ -43,6 +57,7 @@ static void *unlink_after(Queue *q, QNode *prev, QNode *cur)
     return x;
 }
 
+/* Dequeue = remove the node after the tail, which is the head. */
 void *queue_unlink(Queue *q) { return q->tail ? unlink_after(q, q->tail, q->tail->next) : NULL; }
 
 void queue_free_raw(Queue *q)
@@ -62,6 +77,7 @@ void queue_free(Queue *q)
 int queue_is_full(Queue *q) { return q->capacity && q->size >= q->capacity; }
 long queue_len(Queue *q) { return q->size; }
 
+/* Lab enqueue: overflow check, link the node, return the 0-based place in line. */
 long queue_enqueue(Queue *q, Item x, Tracer t)
 {
     if (queue_is_full(q)) {
@@ -73,6 +89,7 @@ long queue_enqueue(Queue *q, Item x, Tracer t)
     return q->size - 1;
 }
 
+/* Same, but returns 0 when full instead of an error (used by the rate limiter). */
 int queue_try_enqueue(Queue *q, Item x, Tracer t)
 {
     if (queue_is_full(q)) {
@@ -83,6 +100,7 @@ int queue_try_enqueue(Queue *q, Item x, Tracer t)
     return 1;
 }
 
+/* Lab dequeue: underflow check, then unlink the head. First in, first out. */
 Item queue_dequeue(Queue *q, Tracer t)
 {
     if (!q->tail) { fail(FAIL_QUEUE_EMPTY, "dequeue from empty queue"); return NULL; }
@@ -110,6 +128,7 @@ static int key_is(Item key, Item x, Item wanted)
 /* Remove the first match: key(value) == wanted, or pred(value) when pred is given. */
 Item queue_remove(Queue *q, Item wanted, Item pred, Tracer t)
 {
+    /* Start at the head with prev = tail, so removing the head needs no special case. */
     QNode *prev = q->tail, *cur = prev ? prev->next : NULL;
     for (long i = 0, n = q->size; i < n; i++) {
         COUNT(t, "visits");
@@ -126,6 +145,7 @@ Item queue_remove(Queue *q, Item wanted, Item pred, Tracer t)
     return item_text(NULL);               /* None */
 }
 
+/* "What is my waitlist number?" Walk from the head and count. O(n). */
 long queue_position(Queue *q, Item wanted)
 {
     QNode *cur = q->tail ? q->tail->next : NULL;
@@ -140,6 +160,7 @@ long queue_position(Queue *q, Item wanted)
 void queue_front(Queue *q, long k, Item out)
 {
     QNode *cur = q->tail ? q->tail->next : NULL;
+    /* Count nodes instead of testing for NULL: a circular list has no NULL at its end. */
     for (long i = 0; i < q->size && i < k; i++, cur = cur->next) list_add(out, cur->value);
 }
 
@@ -149,7 +170,11 @@ QNode *qnode_next(QNode *n) { return n->next; }
 Item qnode_value(QNode *n) { return item_keep(n->value); }
 
 /* Sliding window rate limiter: times up to `cutoff` leave at the head, t joins at the
- * tail. Each time enters and leaves once, so O(1) amortised. */
+ * tail. Each time enters and leaves once, so O(1) amortised.
+ *
+ * Example: limit 3 per 1000 ms, queue holds [100, 400, 900], new request at 1200.
+ * cutoff = 1200 - 1000 = 200, so 100 leaves, 1200 joins: allowed. If three recent
+ * times were still inside the window the queue would be full: rejected. */
 int limiter_allow(Queue *q, Item cutoff, Item now, Tracer t)
 {
     while (q->tail) {

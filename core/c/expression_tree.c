@@ -16,6 +16,13 @@ static int is_digit(int c) { return c >= '0' && c <= '9'; }
 static int is_letter(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
 /* ---- tokens ---------------------------------------------------------------------- */
+/* EXAMPLE USED BELOW:  a + b * c
+ *   tokens    a  +  b  *  c
+ *   postfix   a b c * +          (Lab 1)
+ *   tree          +              (Lab 8)
+ *               a   *
+ *                  b c
+ *   prefix    + a * b c          (Lab 2) */
 static int one_of(const char *tok, const char *const *set)
 {
     for (; *set; set++)
@@ -50,6 +57,7 @@ static int precedence(const char *tok)
 
 static int arity(const char *tok) { return is(tok, "neg") || is(tok, "round") || is(tok, "ceil") ? 1 : 2; }
 
+/* Cut the text into numbers, names, operators and brackets. Spaces are skipped. */
 int expr_tokenize(Item text, Item out)
 {
     const char *s = item_cstr(text);
@@ -71,6 +79,7 @@ int expr_tokenize(Item text, Item out)
             while ((is_letter(s[n]) || is_digit(s[n])) || s[n] == '_') n++;
             after_value = 1;
         } else if (strchr("+-*/^(),", ch)) {
+            /* A minus after a value subtracts (a - b); anywhere else it negates (-a, 3 * -a). */
             if (ch == '-' && !after_value) {
                 list_emit(out, "s", "neg");
                 s++;
@@ -115,6 +124,14 @@ static Item stack_list(Stack *s)
     return c;
 }
 
+/* Lab 1. Read left to right:
+ *   operand   -> straight to the output
+ *   operator  -> first pop stacked operators that bind tighter (or equally, unless
+ *                right-associative), then push this one
+ *   (         -> push
+ *   )         -> pop to the output until the matching (
+ * At the end, pop whatever is left. For a + b * c: * binds tighter than +, so + waits
+ * on the stack and comes out last. */
 int expr_to_postfix(Item tokens, Item out, Tracer t)
 {
     Stack *ops = stack_new(8);
@@ -128,6 +145,8 @@ int expr_to_postfix(Item tokens, Item out, Tracer t)
             int p = precedence(tok), right = is(tok, "^");
             while (is_operator(top_of(ops))) {
                 int q = precedence(top_of(ops));
+                /* Equal precedence: a - b - c must pop, giving (a - b) - c. But 2 ^ 3 ^ 2 must not
+                 * pop, giving 2 ^ (3 ^ 2), so ^ stops here. */
                 if (q < p || (q == p && right)) break;
                 list_add(out, stack_take(ops));
             }
@@ -139,6 +158,7 @@ int expr_to_postfix(Item tokens, Item out, Tracer t)
                 error = "unbalanced ')'";
             } else {
                 stack_take(ops);                              /* the "(" */
+                /* That bracket closed a function call such as max( ... ), so the function comes out now. */
                 if (is_function(top_of(ops))) list_add(out, stack_take(ops));
             }
         } else {
@@ -170,6 +190,7 @@ static int to_whole(double d, Number *out)
     return 0;
 }
 
+/* a ^ b. Whole numbers use square-and-multiply: 2^10 needs about 4 rounds, not 10. */
 static int power(Number a, Number b, Number *out)
 {
     if (a.is_int && b.is_int && b.i >= 0) {
@@ -188,6 +209,7 @@ static int power(Number a, Number b, Number *out)
     return 0;
 }
 
+/* Do one operation. __builtin_*_overflow reports if a whole-number result does not fit. */
 static int apply_op(const char *tok, const Number *a, Number *out)
 {
     int both = a[0].is_int && (arity(tok) == 1 || a[1].is_int);
@@ -238,7 +260,11 @@ static int operand(Item item, Item env, Number *out)
 
 /* ---- evaluation of a prefix expression ----------------------------------------------------
  * Scan right to left: push operands; an operator pops its arguments (first popped =
- * first argument) and pushes the result. */
+ * first argument) and pushes the result.
+ *
+ * Lab 2, for + a * b c, reading from the right:
+ *   c -> push,  b -> push,  * -> pop b and c, push b*c,  a -> push,
+ *   + -> pop a and b*c, push the answer. One value must be left at the end. */
 Item expr_eval_prefix(Item prefix, Item env, Tracer t)
 {
     long n = list_len(prefix), top = 0;
@@ -280,6 +306,7 @@ Item expr_eval_prefix(Item prefix, Item env, Tracer t)
 }
 
 /* ---- the tree -------------------------------------------------------------------------------- */
+/* Leaf: a number or variable, nargs = 0. Inner node: an operator with 1 or 2 arguments. */
 typedef struct Expr { Item token; long id; int nargs, has_value; struct Expr *arg[2]; Number value; } Expr;
 typedef struct { Expr *nodes, *root; long n; } ExprTree;      /* nodes live in one block */
 
@@ -291,7 +318,10 @@ void expr_free(ExprTree *t)
     free(t);
 }
 
-/* operands are pushed; an operator pops its arguments and pushes a new node */
+/* operands are pushed; an operator pops its arguments and pushes a new node
+ *
+ * Lab 8: like evaluating postfix, but the stack holds nodes instead of numbers. For
+ * a b c * +:  * takes c and b as children, then + takes that node and a. */
 ExprTree *expr_from_postfix(Item postfix)
 {
     ExprTree *t = rf_alloc(sizeof *t);
@@ -309,6 +339,7 @@ ExprTree *expr_from_postfix(Item postfix)
                 fail(FAIL_FORMULA, "'%s' is missing an operand", tok);
                 break;
             }
+            /* The top of the stack is the LAST argument, so fill arg[] from the end. */
             for (int k = e->nargs - 1; k >= 0; k--) e->arg[k] = stack_take(st);
         }
         stack_put(st, e);
@@ -320,7 +351,8 @@ ExprTree *expr_from_postfix(Item postfix)
     return t;
 }
 
-/* post-order; every node keeps its value for the breakdown */
+/* post-order; every node keeps its value for the breakdown
+ * The children must be known before the operator can be applied: that is postorder. */
 static int eval(Expr *e, Item env, Tracer t)
 {
     Number a[2] = {whole(0), whole(0)};
@@ -375,7 +407,8 @@ static char *join(const char *fmt, ...)
     return s;
 }
 
-/* infix with only the brackets precedence needs; the caller frees the text */
+/* infix with only the brackets precedence needs; the caller frees the text
+ * Tree back to readable text, for the fare panel. */
 static char *infix(Expr *e)
 {
     const char *tok = item_cstr(e->token);

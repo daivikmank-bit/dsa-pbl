@@ -7,6 +7,15 @@
 #include <string.h>
 #include "rf.h"
 
+/* THE IDEA
+ *   place(passenger k):
+ *       for each free berth in the window:
+ *           choose it                      <- make a choice
+ *           if place(passenger k + 1)      <- recurse
+ *               return success
+ *           un-choose it                   <- backtrack, try the next one
+ *       return failure
+ * Search holds everything the recursion shares, so place() needs only one argument. */
 typedef struct {
     long n;                 /* passengers */
     int *need_lower;        /* per passenger */
@@ -23,10 +32,12 @@ typedef struct {
 
 static int is_lower(Search *s, long berth) { return strcmp(item_cstr(list_at(s->types, berth)), "LB") == 0; }
 
-/* need a lower berth: 0, have a preference: 1, anything goes: 2 */
+/* need a lower berth: 0, have a preference: 1, anything goes: 2
+ * Hardest first: if a senior cannot be seated we find out early and waste less work. */
 static int rank(Search *s, long p) { return s->need_lower[p] ? 0 : s->pref[p] ? 1 : 2; }
 
-/* insertion sort by rank (stable) */
+/* insertion sort by rank (stable)
+ * Fine here although it is O(n^2): a group has at most 6 people. */
 static void sort_by_difficulty(Search *s)
 {
     for (long i = 0; i < s->n; i++) {
@@ -44,7 +55,9 @@ static int place(Search *s, long k)
 {
     s->calls++;
     COUNT(s->t, "calls");
+    /* Base case: everyone has a berth. */
     if (k == s->n) return 1;
+    /* Safety limit, so a hopeless case cannot run for ever. */
     if (s->calls >= s->max_calls) return 0;
     long p = s->order[k];
     /* two passes: preferred berth type first, then the rest */
@@ -53,16 +66,19 @@ static int place(Search *s, long k)
             Item berth = list_at(s->berths, s->cand[c]), type = list_at(s->types, s->cand[c]);
             int is_pref = s->pref[p] && item_equal(type, s->pref[p]) == 1;
             if (is_pref != want_pref) continue;
+            /* Prune 1: someone in the group already has this berth. */
             if (s->used[c]) {
                 COUNT(s->t, "clashes");
                 continue;
             }
+            /* Prune 2: this passenger must get a lower berth and this is not one. */
             if (s->need_lower[p] && !is_lower(s, s->cand[c])) {
                 STEP(s->t, "prune", "{s:l,s:l,s:O,s:s}", "depth", k, "passenger", p, "berth", berth,
                      "reason", "needs lower berth");
                 COUNT(s->t, "pruned");
                 continue;
             }
+            /* Make the choice, then seat the next passenger. */
             s->used[c] = 1;
             s->chosen[p] = c;
             STEP(s->t, "choose", "{s:l,s:l,s:O,s:O}", "depth", k, "passenger", p, "berth", berth, "type", type);
@@ -78,7 +94,8 @@ static int place(Search *s, long k)
 /* bays[b] .. bays[b + 1] - 1 are bay b's positions in berths / types.
  * need / prefs: one entry per passenger (prefs may hold None).
  * On success placement gets (berth, type) per passenger.
- * info = {span, first bay, calls}. Returns 1 seated, 0 impossible, 2 gave up, -1 error. */
+ * info = {span, first bay, calls}. Returns 1 seated, 0 impossible, 2 gave up, -1 error.
+ * The outer loop: grow the window of bays from 1 upwards, so the first success is the tightest seating. */
 int seat_search(Item is_free, Item berths, Item types, const long *bays, long nb, const long *need,
                 Item prefs, long n, long max_calls, Item placement, long *info, Tracer t)
 {
@@ -114,7 +131,9 @@ int seat_search(Item is_free, Item berths, Item types, const long *bays, long nb
                 s.cand[s.nc++] = b;
                 lowers += is_lower(&s, b);
             }
+            /* Not enough free berths in this window: no need to search it. */
             if (result || s.nc < n) continue;
+            /* Not enough lower berths for those who need one: skip the window too. */
             if (needed > lowers) {
                 STEP(t, "prune_window", "{s:[ll],s:s}", "bays", start, end, "reason", "not enough lower berths");
                 continue;

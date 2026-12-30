@@ -3,7 +3,14 @@
  * call stack. Each visits every node once: O(n). */
 #include "rf.h"
 
-/* node, left, right */
+/* node, left, right
+ *
+ * Example tree used below:      50
+ *                             30    70
+ *                           20  40
+ * `visit` is a function pointer: what to do with each node (save the key, free it...).
+ *
+ * Preorder: 50 30 20 40 70. The right child is pushed first so the left comes out first. */
 void bin_preorder(BinNode *root, Visit visit, Item out)
 {
     Stack *st = stack_new(32);
@@ -17,7 +24,10 @@ void bin_preorder(BinNode *root, Visit visit, Item out)
     stack_free_raw(st);
 }
 
-/* left, node, right */
+/* left, node, right
+ *
+ * Inorder: 20 30 40 50 70, which is sorted order for a BST. Go left as far as possible
+ * while stacking the nodes passed, visit the last one, then do the same on its right. */
 void bin_inorder(BinNode *root, Visit visit, Item out)
 {
     Stack *st = stack_new(32);
@@ -31,7 +41,10 @@ void bin_inorder(BinNode *root, Visit visit, Item out)
     stack_free_raw(st);
 }
 
-/* left, right, node: a node-right-left walk, reversed by a second stack */
+/* left, right, node: a node-right-left walk, reversed by a second stack
+ *
+ * Postorder: 20 40 30 70 50. Children come before their parent, so this is the safe
+ * order for freeing a tree: a node is freed only after everything below it. */
 void bin_postorder(BinNode *root, Visit visit, Item out)
 {
     Stack *st = stack_new(32), *rev = stack_new(32);
@@ -47,7 +60,8 @@ void bin_postorder(BinNode *root, Visit visit, Item out)
     stack_free_raw(rev);
 }
 
-/* breadth first, with the circular linked queue */
+/* breadth first, with the circular linked queue
+ * Level order: 50 30 70 20 40. A queue gives the oldest node first, so a level finishes before the next. */
 void bin_levelorder(BinNode *root, Visit visit, Item out)
 {
     Queue *q = queue_new(0, NULL);
@@ -69,6 +83,7 @@ long bin_height(BinNode *root)
     if (root) queue_link(q, root);
     while (q->size) {
         height++;
+        /* The queue now holds exactly one level. Remove it all; its children form the next level. */
         for (long width = q->size; width; width--) {
             BinNode *n = queue_unlink(q);
             if (n->left) queue_link(q, n->left);
@@ -79,6 +94,7 @@ long bin_height(BinNode *root)
     return height;
 }
 
+/* A leaf has no children at all. Any traversal order works for counting. */
 long bin_count_leaves(BinNode *root)
 {
     long total = 0;

@@ -72,6 +72,7 @@ void trace_count(Tracer t, const char *name);
 #define COUNT(t, name) do { if (t) trace_count((t), (name)); } while (0)
 
 /* ---- stack.c --------------------------------------------------------------- */
+/* data = the array, top = number of items, cap = how many fit before it must grow */
 typedef struct { void **data; long top, cap; } Stack;
 Stack *stack_new(long capacity);
 void   stack_put(Stack *s, void *x);          /* plain pointers: used inside other structures */
@@ -79,6 +80,7 @@ void  *stack_take(Stack *s);
 void   stack_free_raw(Stack *s);
 
 /* ---- queue.c --------------------------------------------------------------- */
+/* tail->next is the head; there is no separate head pointer */
 typedef struct QNode { void *value; struct QNode *next; } QNode;
 typedef struct { QNode *tail; long size, capacity; Item key; } Queue;   /* capacity 0 = unbounded */
 Queue *queue_new(long capacity, Item key);
@@ -92,6 +94,7 @@ void   queue_front(Queue *q, long k, Item out);
 void   queue_free(Queue *q);
 
 /* ---- hash_table.c ------------------------------------------------------------ */
+/* one slot: its key, value, the key's full hash, and EMPTY / USED / DELETED */
 typedef struct { Item key, value; uint64_t hash; int state; } Slot;
 typedef struct { Slot *slots; long cap, size, tombstones, resizes; int linear; } Hash;
 uint64_t fnv1a(const char *s, long n);
@@ -103,7 +106,9 @@ Item  hash_get(Hash *h, Item key, Item fallback, Tracer t);
 int   hash_contains(Hash *h, Item key, Tracer t);
 
 /* ---- binary_node.c: shared by the BST and the zone tree ------------------------ */
+/* one node of a binary tree: a key, a value, two children */
 typedef struct BinNode { Item key, value; struct BinNode *left, *right; } BinNode;
+/* a function to run on each node during a traversal */
 typedef void (*Visit)(BinNode *n, Item out);
 void bin_preorder(BinNode *root, Visit visit, Item out);
 void bin_inorder(BinNode *root, Visit visit, Item out);

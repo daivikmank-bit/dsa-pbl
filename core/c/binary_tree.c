@@ -4,6 +4,17 @@
  * next sibling, so two pointers are enough however many children a node has. */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *   Railway view              Stored as
+ *       IR                    IR
+ *      /  \                   | left = first child
+ *    CR    WR                 CR --right = next sibling--> WR
+ *   /  \                      | left
+ * Pune Mumbai                 Pune --right--> Mumbai
+ * A zone can have any number of divisions, yet each node still has two pointers.
+ *
+ * BinNode is the FIRST member, so a TreeNode* can be used as a BinNode* and the shared
+ * traversals in binary_node.c work on this tree too. */
 typedef struct TreeNode {
     BinNode b;                         /* key = label, value = data; must stay first */
     Item id;
@@ -15,6 +26,7 @@ typedef struct { TreeNode *root, *removed; long size; } Tree;
 #define FIRST_CHILD(n)  ((TreeNode *)(n)->b.left)
 #define NEXT_SIBLING(n) ((TreeNode *)(n)->b.right)
 
+/* A node that is not attached to a parent yet. */
 static TreeNode *new_node(Item id, Item label, Item data)
 {
     TreeNode *n = rf_alloc(sizeof *n);
@@ -64,6 +76,7 @@ TreeNode *tree_find(Tree *t, Item id, Tracer tr)
         COUNT(tr, "visits");
         int eq = item_equal(n->id, id);
         if (eq) { hit = eq > 0 ? n : NULL; break; }
+        /* This loop is how to visit all children: go to the first child, then follow the siblings. */
         for (TreeNode *c = FIRST_CHILD(n); c; c = NEXT_SIBLING(c)) stack_put(kids, c);
         while (kids->top) stack_put(st, stack_take(kids));   /* reversed: first child on top */
     }
@@ -72,6 +85,7 @@ TreeNode *tree_find(Tree *t, Item id, Tracer tr)
     return hit;
 }
 
+/* Attach at the end of the parent's children, so they keep the order they were added in. */
 TreeNode *tree_add_child(Tree *t, TreeNode *parent, Item id, Item label, Item data, Tracer tr)
 {
     TreeNode *n = new_node(id, label, data);
@@ -84,6 +98,7 @@ TreeNode *tree_add_child(Tree *t, TreeNode *parent, Item id, Item label, Item da
     return n;
 }
 
+/* Recursion: the node itself plus the counts of all its children's subtrees. */
 long tree_count(TreeNode *n)
 {
     long total = 1;
@@ -96,6 +111,7 @@ void tree_detach(Tree *t, TreeNode *n)
 {
     BinNode **link = &n->parent->b.left;
     while (*link != &n->b) link = &(*link)->right;
+    /* The next sibling takes n's place in the chain. */
     *link = n->b.right;
     n->b.right = NULL;
     n->parent = NULL;

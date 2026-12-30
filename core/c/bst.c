@@ -2,6 +2,12 @@
  * insert / search / delete / floor / ceiling O(h); range O(h + k). */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *            50            left subtree  < node
+ *         30    70         right subtree > node
+ *       20  40    80
+ * Each comparison throws away one whole side, so a search costs the height h:
+ * about log n for a bushy tree, but n if keys were inserted in sorted order. */
 typedef struct { BinNode *root; long size; } Bst;
 
 Bst *bst_new(void) { return rf_alloc(sizeof(Bst)); }
@@ -32,6 +38,9 @@ static BinNode *new_node(Item key, Item value)
 #define VISIT(t, n) do { COUNT(t, "comparisons"); \
                          STEP(t, "visit", "{s:N}", "key", item_plain((n)->key)); } while (0)
 
+/* `link` is a pointer to a pointer: the address of the left/right field (or of root)
+ * we came through. Writing *link = new node then works the same for an empty tree,
+ * a left child and a right child, with no special cases. */
 int bst_insert(Bst *t, Item key, Item value, Tracer tr)
 {
     BinNode **link = &t->root;                    /* the pointer the new node will hang from */
@@ -58,7 +67,8 @@ int bst_insert(Bst *t, Item key, Item value, Tracer tr)
     return 0;
 }
 
-/* 1 = found (*out set), 0 = missing, -1 = error */
+/* 1 = found (*out set), 0 = missing, -1 = error
+ * Search: equal -> found; smaller -> go left; bigger -> go right; NULL -> not here. */
 static int find(Bst *t, Item key, BinNode **out, Tracer tr)
 {
     BinNode *cur = t->root;
@@ -87,6 +97,12 @@ int bst_contains(Bst *t, Item key, Tracer tr)
     return find(t, key, &n, tr);
 }
 
+/* Three cases:
+ *   1. leaf         -> its parent's link becomes NULL
+ *   2. one child    -> the parent's link jumps to that child
+ *   3. two children -> replace the key with the in-order successor (the smallest key
+ *                      on the right side), then delete that node, which has at most
+ *                      one child, so it is case 1 or 2 */
 Item bst_delete(Bst *t, Item key, Tracer tr)
 {
     BinNode **link = &t->root;
@@ -105,12 +121,14 @@ Item bst_delete(Bst *t, Item key, Tracer tr)
     if (n->left && n->right) {
         /* two children: move the in-order successor here, then unlink its node */
         link = &n->right;
+        /* Successor: one step right, then left as far as possible. */
         while ((*link)->left) link = &(*link)->left;
         BinNode *s = *link;
         n->key = s->key;
         n->value = s->value;
         n = s;
     }
+    /* Cases 1 and 2 in one line: the only child, or NULL if there is none. */
     *link = n->left ? n->left : n->right;
     free(n);
     t->size--;
@@ -119,7 +137,10 @@ Item bst_delete(Bst *t, Item key, Tracer tr)
     return value;
 }
 
-/* pairs with lo <= key <= hi, in order; subtrees outside are skipped */
+/* pairs with lo <= key <= hi, in order; subtrees outside are skipped
+ *
+ * An in-order walk that skips what cannot match: below lo it never goes left, and the
+ * first key above hi ends the walk. Used for date ranges and station prefixes. */
 int bst_range(Bst *t, Item lo, Item hi, Item out, Tracer tr)
 {
     Stack *st = stack_new(32);
@@ -153,6 +174,7 @@ done:
 
 static Item pair(BinNode *n) { return n ? item_build("(OO)", n->key, n->value) : item_text(NULL); }
 
+/* Smallest key = keep going left. Largest key = keep going right. */
 Item bst_edge(Bst *t, int want_max)
 {
     BinNode *cur = t->root;
@@ -161,7 +183,8 @@ Item bst_edge(Bst *t, int want_max)
     return pair(cur);
 }
 
-/* floor: largest key <= key. ceiling (up = 1): smallest key >= key. None if there is none. */
+/* floor: largest key <= key. ceiling (up = 1): smallest key >= key. None if there is none.
+ * Used for "first departure after 10:00" (ceiling) and platform clashes (floor). */
 Item bst_nearest(Bst *t, Item key, int up, Tracer tr)
 {
     BinNode *cur = t->root, *best = NULL;
@@ -179,7 +202,8 @@ Item bst_nearest(Bst *t, Item key, int up, Tracer tr)
 }
 
 /* Insert sorted keys middle first, then the middle of each half, level by level.
- * Gives height floor(log2 n) instead of a linked list. */
+ * Gives height floor(log2 n) instead of a linked list.
+ * Example: 1..7 is inserted as 4, 2, 6, 1, 3, 5, 7. Height 2 instead of 6. */
 int bst_build_balanced(Bst *t, Item keys, Item values, Tracer tr)
 {
     typedef struct { long lo, hi; } Span;
@@ -192,6 +216,7 @@ int bst_build_balanced(Bst *t, Item keys, Item values, Tracer tr)
         queue_link(q, all);
     }
     while (q->size) {
+        /* Insert the middle of this span, then queue its left and right halves. */
         Span *s = queue_unlink(q);
         long mid = (s->lo + s->hi) / 2;
         if (ok == 0) ok = bst_insert(t, list_at(keys, mid), list_at(values, mid), tr);
@@ -210,7 +235,8 @@ int bst_build_balanced(Bst *t, Item keys, Item values, Tracer tr)
 
 static void emit_pair(BinNode *n, Item out) { list_emit(out, "(OO)", n->key, n->value); }
 
-/* order: 0 = inorder, 1 = preorder, 2 = postorder, 3 = levelorder */
+/* order: 0 = inorder, 1 = preorder, 2 = postorder, 3 = levelorder
+ * An array of functions: `order` picks which traversal to run. */
 void bst_walk(Bst *t, int order, Item out)
 {
     void (*walk[])(BinNode *, Visit, Item) = {bin_inorder, bin_preorder, bin_postorder, bin_levelorder};

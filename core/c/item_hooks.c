@@ -1,4 +1,12 @@
-/* item_hooks.c - the only file that knows an Item is a Python object. */
+/* item_hooks.c - the only file that knows an Item is a Python object.
+ *
+ * WHY THIS FILE EXISTS
+ * The other C files work with `Item`, a plain void pointer. When they need to compare
+ * two items or hold on to one, they call a function here, and this file asks Python.
+ *
+ * Reference counting: Python deletes an object when nobody holds it any more. If a C
+ * structure stores an object it must say so (item_keep), and say when it is finished
+ * (item_drop). Forgetting keep = crash later; forgetting drop = memory leak. */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <stdarg.h>
@@ -6,6 +14,7 @@
 
 #define PY(x) ((PyObject *)(x))
 
+/* calloc = malloc + fill with zeros, so new pointers start as NULL and counters as 0. */
 void *rf_alloc(size_t bytes)
 {
     void *p = calloc(1, bytes ? bytes : 1);
@@ -18,6 +27,7 @@ void item_drop(Item x) { Py_XDECREF(PY(x)); }
 int item_less(Item a, Item b) { return PyObject_RichCompareBool(PY(a), PY(b), Py_LT); }
 int item_equal(Item a, Item b) { return PyObject_RichCompareBool(PY(a), PY(b), Py_EQ); }
 
+/* Choose the hash by the key's type. The hash functions themselves are ours, in hash_table.c. */
 int item_hash(Item item, uint64_t *h)
 {
     PyObject *x = PY(item);
@@ -33,6 +43,7 @@ int item_hash(Item item, uint64_t *h)
     } else if (x == Py_None) {
         *h = 0x5BD1E995;
     } else if (PyTuple_Check(x)) {
+        /* A tuple such as (train, date, class): mix the hashes of its parts, in order. */
         uint64_t acc = 0x345678, part;
         for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(x); i++) {
             if (item_hash(PyTuple_GET_ITEM(x, i), &part) < 0) return -1;
@@ -46,6 +57,7 @@ int item_hash(Item item, uint64_t *h)
     return 0;
 }
 
+/* Call a Python function from C, e.g. the heap's key function. */
 Item item_apply(Item fn, Item x) { return fn ? PyObject_CallOneArg(PY(fn), PY(x)) : item_keep(x); }
 
 int item_test(Item pred, Item x)
@@ -155,6 +167,7 @@ int item_number(Item x, Number *out)
 Item number_item(Number n) { return n.is_int ? PyLong_FromLongLong(n.i) : PyFloat_FromDouble(n.d); }
 
 /* errors --------------------------------------------------------------------------- */
+/* Which Python exception to raise for each error kind; filled in by the core .py files at start-up. */
 static PyObject *error_class[FAIL_KINDS];
 
 void set_error_class(int kind, Item cls)
@@ -164,6 +177,7 @@ void set_error_class(int kind, Item cls)
     item_drop(old);
 }
 
+/* Record the error. Python raises it as an exception when the C function returns. */
 int fail(int kind, const char *fmt, ...)
 {
     va_list ap;

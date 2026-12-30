@@ -5,6 +5,11 @@
  * second chain and freed together with the list. */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *   head                       tail
+ *   [NDLS] <-> [BPL] <-> [PUNE] <-> [SBC]
+ * Every node knows both neighbours, so a node can be removed or inserted after in
+ * O(1) once we have it. linked = 1 while the node is in the list. */
 typedef struct RNode { Item value; long id; int linked; struct RNode *prev, *next; } RNode;
 typedef struct { RNode *head, *tail, *removed; long size, next_id; Item key; } RouteList;
 
@@ -33,6 +38,7 @@ void route_free(RouteList *r)
     free(r);
 }
 
+/* A node that is not joined to its neighbours yet. */
 static RNode *new_node(RouteList *r, Item value)
 {
     RNode *n = rf_alloc(sizeof *n);
@@ -43,10 +49,12 @@ static RNode *new_node(RouteList *r, Item value)
     return n;
 }
 
+/* Add at the end. The tail pointer makes this O(1): no walk from the head. */
 RNode *route_append(RouteList *r, Item value, Tracer t)
 {
     RNode *n = new_node(r, value);
     n->prev = r->tail;
+    /* If the list was empty (no tail), the new node is also the head. */
     if (r->tail) r->tail->next = n;
     else r->head = n;
     r->tail = n;
@@ -54,6 +62,8 @@ RNode *route_append(RouteList *r, Item value, Tracer t)
     return n;
 }
 
+/* Before:  node <-> after          After:  node <-> n <-> after
+ * Four links change: two inside n, then one in each neighbour. */
 RNode *route_insert_after(RouteList *r, RNode *node, Item value, Tracer t)
 {
     if (!node || !node->linked) { fail(FAIL_VALUE, "node is not in the list"); return NULL; }
@@ -68,6 +78,8 @@ RNode *route_insert_after(RouteList *r, RNode *node, Item value, Tracer t)
     return n;
 }
 
+/* Make the two neighbours point past n. If a neighbour is missing, n was the head
+ * or the tail, so that pointer moves instead. */
 Item route_remove(RouteList *r, RNode *n, Tracer t)
 {
     if (!n || !n->linked) { fail(FAIL_VALUE, "node is not in the list"); return NULL; }
@@ -75,6 +87,7 @@ Item route_remove(RouteList *r, RNode *n, Tracer t)
     else r->head = n->next;
     if (n->next) n->next->prev = n->prev;
     else r->tail = n->prev;
+    /* Park it on the removed chain (see the top of the file): freed later, not now. */
     n->linked = 0;
     n->prev = NULL;
     n->next = r->removed;
@@ -84,6 +97,7 @@ Item route_remove(RouteList *r, RNode *n, Tracer t)
     return item_keep(n->value);
 }
 
+/* Does this stop have the wanted station code? */
 static int key_is(RouteList *r, RNode *n, Item wanted)
 {
     Item k = item_apply(r->key, n->value);
@@ -93,6 +107,7 @@ static int key_is(RouteList *r, RNode *n, Item wanted)
     return eq;
 }
 
+/* Linear search from the head: O(n). */
 RNode *route_find(RouteList *r, Item wanted, Tracer t)
 {
     long visits = 0;
@@ -120,7 +135,8 @@ long route_index_of(RouteList *r, Item wanted)
     return -1;
 }
 
-/* values from from_key to to_key, inclusive; 0 if either is missing or the order is wrong */
+/* values from from_key to to_key, inclusive; 0 if either is missing or the order is wrong
+ * Find the first station, then collect stops until the second. Reaching the end means wrong direction. */
 int route_slice(RouteList *r, Item from_key, Item to_key, Item out, Tracer t)
 {
     RNode *start = route_find(r, from_key, t);
@@ -136,6 +152,7 @@ int route_slice(RouteList *r, Item from_key, Item to_key, Item out, Tracer t)
     return 0;
 }
 
+/* The prev pointers let us walk either way. */
 void route_values(RouteList *r, int backwards, Item out)
 {
     for (RNode *cur = backwards ? r->tail : r->head; cur; cur = backwards ? cur->prev : cur->next)

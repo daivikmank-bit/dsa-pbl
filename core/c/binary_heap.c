@@ -4,6 +4,13 @@
  * push / pop O(log n), heapify O(n) bottom-up, heap sort O(n log n). */
 #include "rf.h"
 
+/* HOW IT WORKS (min-heap)
+ *          1                array:  [1 | 3 | 2 | 7 | 5]
+ *        3   2              index:   0   1   2   3   4
+ *       7 5
+ * The tree has no gaps, so it needs no pointers: children and parent are found by
+ * arithmetic. Rule: a parent is never worse than its children, so the best item is
+ * always at a[0]. The rest is NOT fully sorted. */
 typedef struct { Item *a; long n, cap; int is_max; Item key; } Heap;
 
 Heap *heap_new(int is_max, Item key)
@@ -26,7 +33,8 @@ void heap_free(Heap *h)
     free(h);
 }
 
-/* 1 if x belongs strictly nearer the top than y, -1 on error */
+/* 1 if x belongs strictly nearer the top than y, -1 on error
+ * The only place that knows min from max: a max-heap just compares the other way round. */
 static int before(Heap *h, Item x, Item y)
 {
     Item kx = item_apply(h->key, x), ky = kx ? item_apply(h->key, y) : NULL;
@@ -52,7 +60,10 @@ static void swap(Heap *h, long i, long j, Tracer t)
     STEP(t, "swap", "{s:l,s:l}", "i", i, "j", j);
 }
 
-/* both return where the item ended up, or -1 on error */
+/* both return where the item ended up, or -1 on error
+ *
+ * A new item starts at the bottom. While it is better than its parent, swap them.
+ * The tree's height is log n, so at most log n swaps. */
 static long sift_up(Heap *h, long i, Tracer t)
 {
     while (i > 0) {
@@ -66,10 +77,13 @@ static long sift_up(Heap *h, long i, Tracer t)
     return i;
 }
 
+/* The item at i may be too weak for its place. Swap it with its better child until
+ * both children are worse. Again at most log n swaps. */
 static long sift_down(Heap *h, long i, Tracer t)
 {
     for (;;) {
         long best = i;
+        /* best = the strongest of the node and its (up to two) children. */
         for (long c = 2 * i + 1; c <= 2 * i + 2 && c < h->n; c++) {
             int up = higher(h, c, best, t);
             if (up < 0) return -1;
@@ -81,6 +95,7 @@ static long sift_down(Heap *h, long i, Tracer t)
     }
 }
 
+/* Make room for cap items (copy to a bigger array). */
 static void reserve(Heap *h, long cap)
 {
     if (cap <= h->cap) return;
@@ -98,6 +113,7 @@ static Item shown(Item label, Item x)
     return p;
 }
 
+/* Put the item in the first free place at the bottom, then let it rise. O(log n). */
 long heap_push(Heap *h, Item x, Item label, Tracer t)
 {
     if (h->n == h->cap) reserve(h, h->cap * 2);
@@ -106,6 +122,7 @@ long heap_push(Heap *h, Item x, Item label, Tracer t)
     return sift_up(h, h->n - 1, t);
 }
 
+/* Take the root; the last item fills the hole (keeps the tree gap-free), then sinks. O(log n). */
 Item heap_pop(Heap *h, Item label, Tracer t)
 {
     if (!h->n) { fail(FAIL_HEAP_EMPTY, "pop from empty heap"); return NULL; }
@@ -134,7 +151,8 @@ Item heap_pushpop(Heap *h, Item x, Tracer t)
     return top;
 }
 
-/* replace item i with one at least as near the top */
+/* replace item i with one at least as near the top
+ * The item became more urgent, so it can only move up. */
 long heap_decrease_key(Heap *h, long i, Item x, Item label, Tracer t)
 {
     if (i < 0 || i >= h->n) return fail(FAIL_INDEX, "%ld", i);
@@ -148,6 +166,7 @@ long heap_decrease_key(Heap *h, long i, Item x, Item label, Tracer t)
     return sift_up(h, i, t);
 }
 
+/* The last item fills the hole. It may be better or worse than its new surroundings: try both ways. */
 Item heap_remove_at(Heap *h, long i, Item label, Tracer t)
 {
     if (i < 0 || i >= h->n) { fail(FAIL_INDEX, "%ld", i); return NULL; }
@@ -172,7 +191,10 @@ long heap_index_where(Heap *h, Item pred)
     return -1;
 }
 
-/* replace the contents and build bottom-up (Floyd): O(n) */
+/* replace the contents and build bottom-up (Floyd): O(n)
+ *
+ * Why O(n) and not O(n log n)? Half the nodes are leaves and do nothing, a quarter
+ * sink at most 1 level, an eighth at most 2... the total adds up to less than 2n. */
 int heap_heapify(Heap *h, Item items, Tracer t)
 {
     long n = list_len(items);
@@ -180,6 +202,7 @@ int heap_heapify(Heap *h, Item items, Tracer t)
     reserve(h, n);
     for (long k = 0; k < n; k++) h->a[k] = item_keep(list_at(items, k));
     h->n = n;
+    /* n / 2 - 1 is the last node that has a child; leaves are already fine. */
     for (long i = n / 2 - 1; i >= 0; i--)
         if (sift_down(h, i, t) < 0) return -1;
     STEP(t, "heapify", "{s:l}", "size", n);
@@ -203,6 +226,7 @@ int heap_check(Heap *h)
  * Stable: every entry remembers its input position, which breaks ties. */
 typedef struct { Item key, item; long pos; } Entry;
 
+/* Different keys: compare them. Equal keys: the one that came first in the input wins. */
 static int entry_before(Entry *x, Entry *y, int reverse, Tracer t)
 {
     COUNT(t, "comparisons");
@@ -212,6 +236,7 @@ static int entry_before(Entry *x, Entry *y, int reverse, Tracer t)
     return reverse ? item_less(y->key, x->key) : item_less(x->key, y->key);
 }
 
+/* The same sift down as above, on entries. */
 static int entry_sift_down(Entry *a, long n, long i, int reverse, Tracer t)
 {
     for (;;) {
@@ -231,6 +256,7 @@ static int entry_sift_down(Entry *a, long n, long i, int reverse, Tracer t)
     }
 }
 
+/* Step 1: build a heap, O(n). Step 2: pop the best item n times, O(log n) each. Total O(n log n). */
 int heap_sort(Item items, Item key, int reverse, Item out, Tracer t)
 {
     long n = list_len(items), size = n;
@@ -246,6 +272,7 @@ int heap_sort(Item items, Item key, int reverse, Item out, Tracer t)
     if (ok) STEP(t, "heapify", "{s:l}", "size", n);
     while (size && ok) {
         Entry top = a[0];
+        /* Take the top, move the last entry up, and shrink the heap by one. */
         a[0] = a[--size];
         a[size] = top;                    /* parked behind the heap, freed below */
         STEP(t, "pop", "{s:[NlN]}", "value", item_plain_deep(top.key), top.pos, item_plain_deep(top.item));

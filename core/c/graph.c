@@ -4,6 +4,11 @@
  * vertex keeps a linked list of outgoing edges. BFS and DFS are O(V + E). */
 #include "rf.h"
 
+/* HOW IT WORKS (adjacency list)
+ *   heads[0] NDLS -> [to AGC] -> [to KOTA] -> NULL
+ *   heads[1] AGC  -> [to BPL] -> [to NDLS] -> NULL
+ * Memory is O(V + E). A V x V matrix would be mostly empty: a station has only a few
+ * tracks. `info` is the Python Edge object (km, minutes, train) for the caller. */
 typedef struct GEdge { long src, to; Item info; struct GEdge *next; } GEdge;
 typedef struct { Item *keys, *data; GEdge **heads; long n, cap; Hash *index; } Graph;
 
@@ -38,6 +43,7 @@ void graph_free(Graph *g)
     free(g);
 }
 
+/* Copy an array of pointers into a larger one. */
 static void *bigger(void *old, long n, long cap)
 {
     void **a = old, **b = rf_alloc(cap * sizeof(void *));
@@ -56,6 +62,7 @@ long graph_find(Graph *g, Item key)
     return out;
 }
 
+/* Give a new station the next free number, or return the number it already has. */
 long graph_add_vertex(Graph *g, Item key, Item data)
 {
     long v = graph_find(g, key);
@@ -75,7 +82,8 @@ long graph_add_vertex(Graph *g, Item key, Item data)
     return v;
 }
 
-/* one direction a -> b; info is the edge record handed back to callers */
+/* one direction a -> b; info is the edge record handed back to callers
+ * The new edge goes to the front of a's list: O(1), no walk to the end. */
 void graph_link(Graph *g, long a, long b, Item info)
 {
     GEdge *e = rf_alloc(sizeof *e);
@@ -120,7 +128,8 @@ void graph_keys(Graph *g, Item out) { for (long v = 0; v < g->n; v++) list_add(o
 
 /* ---- BFS and DFS --------------------------------------------------------------- */
 
-/* blocked: table whose keys are (from, to) pairs, or NULL */
+/* blocked: table whose keys are (from, to) pairs, or NULL
+ * An admin can block a track; BFS and DFS then act as if the edge did not exist. */
 static int is_blocked(Graph *g, GEdge *e, Hash *blocked)
 {
     if (!blocked) return 0;
@@ -131,7 +140,11 @@ static int is_blocked(Graph *g, GEdge *e, Hash *blocked)
 }
 
 /* Fewest edges from src to dst. Fills path (keys) and edges (records); returns the
- * number of edges, or -1 if dst cannot be reached. */
+ * number of edges, or -1 if dst cannot be reached.
+ *
+ * Breadth-first search. The queue makes it spread in rings: all stations 1 train away,
+ * then 2 trains away, and so on. So the first time we reach dst is by the fewest
+ * trains. Each vertex is queued once and each edge looked at once: O(V + E). */
 long graph_bfs(Graph *g, long src, long dst, Hash *blocked, Item path, Item edges, Tracer t)
 {
     long hops = -1;
@@ -148,6 +161,7 @@ long graph_bfs(Graph *g, long src, long dst, Hash *blocked, Item path, Item edge
         long u = (long)item_as_int(v);
         item_drop(v);
         STEP(t, "visit", "{s:O,s:l}", "node", g->keys[u], "depth", depth[u]);
+        /* Reached the destination. */
         if (u == dst) {
             hops = depth[u];
             /* walk back along prev, then read the edges off a stack in travel order */
@@ -165,6 +179,7 @@ long graph_bfs(Graph *g, long src, long dst, Hash *blocked, Item path, Item edge
         }
         for (GEdge *e = g->heads[u]; e; e = e->next) {
             if (seen[e->to] || is_blocked(g, e, blocked)) continue;
+            /* Mark when queued, not when visited, so no station can enter the queue twice. */
             seen[e->to] = 1;
             depth[e->to] = depth[u] + 1;
             prev[e->to] = e;
@@ -181,6 +196,8 @@ long graph_bfs(Graph *g, long src, long dst, Hash *blocked, Item path, Item edge
     return hops;
 }
 
+/* Depth-first search: go as deep as possible, come back, try the next edge. The
+ * recursion is the stack. Everything reached gets the same component number c. */
 static void visit(Graph *g, long u, long c, long depth, long *comp, Hash *blocked, Tracer t)
 {
     comp[u] = c;
@@ -196,6 +213,7 @@ long graph_components(Graph *g, Hash *blocked, Item out, Tracer t)
     long count = 0, *comp = rf_alloc(g->n * sizeof(long));
     for (long v = 0; v < g->n; v++) comp[v] = -1;
     for (long v = 0; v < g->n; v++)
+        /* Still unvisited after the earlier searches: it is cut off from them, so a new component starts. */
         if (comp[v] == -1) visit(g, v, count++, 0, comp, blocked, t);
     for (long v = 0; v < g->n; v++) list_emit(out, "l", comp[v]);
     free(comp);

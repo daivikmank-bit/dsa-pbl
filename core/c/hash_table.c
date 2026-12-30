@@ -8,9 +8,17 @@
  * doubles when (keys + tombstones) / m passes 0.6. */
 #include "rf.h"
 
+/* HOW IT WORKS
+ *   key "PNR123" --hash--> 64-bit number --mod m--> slot
+ * If that slot is taken by another key (a collision), try the next slot of the
+ * key's probe sequence until the key or an EMPTY slot is found.
+ *
+ * States of a slot. DELETED (a tombstone) is needed because EMPTY means "stop
+ * searching": emptying a slot in the middle would hide keys stored after it. */
 enum { EMPTY, USED, DELETED };
 
-/* 64-bit FNV-1a, for strings */
+/* 64-bit FNV-1a, for strings
+ * Each character is mixed in with XOR, then a multiply by a large prime spreads it over all bits. */
 uint64_t fnv1a(const char *s, long n)
 {
     uint64_t h = 0xCBF29CE484222325ULL;
@@ -36,8 +44,12 @@ uint64_t hash_key(Item key)
     return h;
 }
 
+/* m is a power of two, so h & (m - 1) is the same as h % m, only faster. */
 static long first_slot(uint64_t h, long m) { return (long)(h & (uint64_t)(m - 1)); }
 
+/* Linear probing: always step 1, so keys pile up in clusters.
+ * Double hashing: the step comes from a second hash, so two keys that collide at the
+ * same slot usually go different ways. | 1 makes it odd: it then visits every slot. */
 static long step_size(Hash *t, uint64_t h)
 {
     if (t->linear) return 1;
@@ -48,6 +60,7 @@ Hash *hash_new(long capacity, int linear)
 {
     Hash *h = rf_alloc(sizeof *h);
     h->cap = 8;
+    /* Round the capacity up to a power of two. */
     while (h->cap < capacity) h->cap *= 2;
     h->linear = linear;
     h->slots = rf_alloc(h->cap * sizeof(Slot));
@@ -72,7 +85,12 @@ static Item shown_key(Slot *s)
     return s->state == DELETED ? item_str("<deleted>") : item_text(s->key);
 }
 
-/* Follow the key's probe sequence. Returns -1 if comparing keys failed. */
+/* Follow the key's probe sequence. Returns -1 if comparing keys failed.
+ *
+ * The heart of the table: put, get and delete all start here.
+ *   EMPTY slot    -> the key is not in the table, stop
+ *   DELETED slot  -> remember the first one (put can reuse it), keep going
+ *   USED slot     -> compare; if it is another key, keep going */
 static int locate(Hash *h, Item key, uint64_t hash, Found *f, Tracer t)
 {
     long i = first_slot(hash, h->cap), step = step_size(h, hash);
@@ -90,6 +108,7 @@ static int locate(Hash *h, Item key, uint64_t hash, Found *f, Tracer t)
         if (s->state == DELETED) {
             if (f->free < 0) f->free = i;
         } else if (s->hash == hash) {
+            /* Stored hashes are compared first: cheap, and nearly always enough to rule a key out. */
             int eq = item_equal(s->key, key);
             if (eq < 0) return -1;
             if (eq) { f->at = i; return 0; }
@@ -98,6 +117,8 @@ static int locate(Hash *h, Item key, uint64_t hash, Found *f, Tracer t)
     return 0;
 }
 
+/* Every key's slot depends on m, so all keys are placed again in the bigger table.
+ * Tombstones are left behind. O(n), but rare because the size doubles each time. */
 static void resize(Hash *h, long new_cap, Tracer t)
 {
     Slot *old = h->slots;
@@ -122,6 +143,7 @@ static void trace_hash(Hash *h, Item key, uint64_t hash, Tracer t)
          "probing", h->linear ? "linear" : "double");
 }
 
+/* Insert or overwrite. Average O(1). */
 int hash_put(Hash *h, Item key, Item value, Tracer t)
 {
     uint64_t hash;
@@ -129,6 +151,7 @@ int hash_put(Hash *h, Item key, Item value, Tracer t)
     if (item_hash(key, &hash) < 0) return -1;     /* reject bad keys before touching the table */
     trace_hash(h, key, hash, t);
     if (locate(h, key, hash, &f, t) < 0) return -1;
+    /* The key is already there: only swap the value. */
     if (f.at >= 0) {
         Item old = h->slots[f.at].value;
         h->slots[f.at].value = item_keep(value);
@@ -137,6 +160,7 @@ int hash_put(Hash *h, Item key, Item value, Tracer t)
         return 0;
     }
     Slot *s = &h->slots[f.free];
+    /* Reusing a tombstone's slot. */
     if (s->state == DELETED) h->tombstones--;
     s->key = item_keep(key);
     s->value = item_keep(value);
@@ -144,10 +168,12 @@ int hash_put(Hash *h, Item key, Item value, Tracer t)
     s->state = USED;
     h->size++;
     STEP(t, "insert", "{s:l,s:l}", "slot", f.free, "probes", f.probes);
+    /* Load factor check. Tombstones count too: they lengthen searches just like keys. */
     if ((double)(h->size + h->tombstones) / h->cap > 0.6) resize(h, h->cap * 2, t);
     return 0;
 }
 
+/* Slot of the key, -1 if it is missing, -2 on error. */
 static long find(Hash *h, Item key, Tracer t)
 {
     uint64_t hash;
@@ -183,6 +209,7 @@ Item hash_delete(Hash *h, Item key, Item fallback, Tracer t)
     Slot *s = &h->slots[f.at];
     Item value = s->value, old_key = s->key;
     s->key = s->value = NULL;
+    /* Leave a tombstone, not EMPTY. */
     s->state = DELETED;
     h->size--;
     h->tombstones++;
@@ -202,7 +229,8 @@ void hash_items(Hash *h, int what, Item out)
     }
 }
 
-/* number of slots a lookup of key visits; they are appended to out unless it is NULL */
+/* number of slots a lookup of key visits; they are appended to out unless it is NULL
+ * For the UI: the same walk as locate(), writing down each slot. */
 static long probe_path(Hash *h, Item key, uint64_t hash, Item out)
 {
     long i = first_slot(hash, h->cap), step = step_size(h, hash);
@@ -229,6 +257,7 @@ long hash_probe_slot(Hash *h, Item key, long k)
     return (first_slot(hash, h->cap) + k * step_size(h, hash)) & (h->cap - 1);
 }
 
+/* Quality check: how far the unluckiest key is from its first slot. */
 long hash_longest_probe(Hash *h)
 {
     long best = 0;
