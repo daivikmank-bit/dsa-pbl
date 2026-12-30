@@ -1,4 +1,5 @@
 """Fare formulas: infix -> postfix with a stack, then an expression tree.
+C code: core/c/expression_tree.c
 
 1. tokenize("max(min_fare, km * rate) + gst * km")
 2. to_postfix(tokens)  (shunting-yard, operator stack)  -> ["min_fare", "km", "rate", "*", "max", ...]
@@ -21,101 +22,27 @@ and functions max(a, b), min(a, b), round(a), ceil(a).
 | evaluate_prefix      | O(n) | O(n)  |
 """
 
-import math
-
-from core.stack import Stack, StackEmpty
+from core._lib import FORMULA, fill, lib, on
 from core.tracer import tracer_or_null
-
-RIGHT_ASSOC = ("^", "neg")
-OPERATORS = ("+", "-", "*", "/", "^", "neg")
-FUNCTIONS = ("max", "min", "round", "ceil")
-
-
-def precedence(tok):
-    """Binding strength of an operator; 99 for operands and function calls."""
-    if tok in ("+", "-"):
-        return 1
-    if tok in ("*", "/"):
-        return 2
-    if tok == "^":
-        return 3
-    if tok == "neg":
-        return 4
-    return 99
-
-
-def arity(tok):
-    if tok in ("neg", "round", "ceil"):
-        return 1
-    return 2
 
 
 class FormulaError(ValueError):
     pass
 
 
+lib.set_error_class(FORMULA, FormulaError)
+
+
 def tokenize(text):
-    tokens, i, n = [], 0, len(text)
-    prev = None  # previous token, to tell unary from binary minus
-    while i < n:
-        ch = text[i]
-        if ch.isspace():
-            i += 1
-            continue
-        if ch.isdigit() or ch == ".":
-            j = i
-            while j < n and (text[j].isdigit() or text[j] == "."):
-                j += 1
-            tok = text[i:j]
-            try:
-                float(tok)
-            except ValueError:
-                raise FormulaError(f"bad number {tok!r}")
-            tokens.append(tok)
-            i = j
-        elif ch.isalpha() or ch == "_":
-            j = i
-            while j < n and (text[j].isalnum() or text[j] == "_"):
-                j += 1
-            tokens.append(text[i:j])
-            i = j
-        elif ch in "+-*/^(),":
-            if ch == "-" and (prev is None or prev in OPERATORS or prev in ("(", ",")):
-                tokens.append("neg")
-            else:
-                tokens.append(ch)
-            i += 1
-        else:
-            raise FormulaError(f"unexpected character {ch!r}")
-        prev = tokens[-1]
-    return tokens
+    return fill(lib.expr_tokenize, text)
 
 
-def apply_op(tok, a):
-    """Apply one operator or function to its evaluated arguments."""
-    if tok == "+":
-        return a[0] + a[1]
-    if tok == "-":
-        return a[0] - a[1]
-    if tok == "*":
-        return a[0] * a[1]
-    if tok == "/":
-        if a[1] == 0:
-            raise FormulaError("division by zero")
-        return a[0] / a[1]
-    if tok == "^":
-        return a[0] ** a[1]
-    if tok == "neg":
-        return -a[0]
-    if tok == "max":
-        return a[0] if a[0] >= a[1] else a[1]
-    if tok == "min":
-        return a[0] if a[0] <= a[1] else a[1]
-    if tok == "round":
-        return math.floor(a[0] + 0.5)
-    if tok == "ceil":
-        return math.ceil(a[0])
-    raise FormulaError(f"unknown operator {tok!r}")
+def to_postfix(tokens, tracer=None):
+    """Shunting-yard with a stack of operators. O(n)."""
+    tokens = tokenize(tokens) if isinstance(tokens, str) else list(tokens)
+    out = []
+    lib.expr_to_postfix(tokens, out, on(tracer_or_null(tracer)))
+    return out
 
 
 def evaluate_prefix(prefix, env, tracer=None):
@@ -124,190 +51,42 @@ def evaluate_prefix(prefix, env, tracer=None):
     Scan right to left: an operand is pushed; an operator pops its arguments
     (the first popped is its first argument) and pushes the result.
     """
-    t = tracer_or_null(tracer)
-    st = Stack()
-    for k in range(len(prefix) - 1, -1, -1):
-        tok = prefix[k]
-        if tok in OPERATORS or tok in FUNCTIONS:
-            n_args = arity(tok)
-            try:
-                args = [st.pop() for _ in range(n_args)]
-            except StackEmpty:
-                raise FormulaError(f"{tok!r} is missing an operand")
-            v = apply_op(tok, args)
-            t.step("apply", token=tok, args=args, value=v, depth=len(st))
-        else:
-            if _is_number(tok):
-                v = float(tok)
-            elif tok in env:
-                v = env[tok]
-            else:
-                raise FormulaError(f"no value for {tok!r}")
-            t.step("push", token=tok, value=v, depth=len(st))
-        st.push(v)
-    if len(st) != 1:
-        raise FormulaError("prefix expression does not reduce to one value")
-    return st.pop()
-
-
-def _is_number(tok):
-    return tok[0].isdigit() or tok[0] == "."
-
-
-def to_postfix(tokens, tracer=None):
-    """Shunting-yard with a Stack of operators. O(n)."""
-    t = tracer_or_null(tracer)
-    if isinstance(tokens, str):
-        tokens = tokenize(tokens)
-    out, ops = [], Stack(label=str)
-    for tok in tokens:
-        if tok in FUNCTIONS:
-            ops.push(tok)
-        elif tok == "neg":
-            ops.push(tok)
-        elif tok in OPERATORS:
-            while not ops.is_empty():
-                top = ops.peek()
-                if top in OPERATORS and (
-                    precedence(top) > precedence(tok)
-                    or (precedence(top) == precedence(tok) and tok not in RIGHT_ASSOC)
-                ):
-                    out.append(ops.pop())
-                else:
-                    break
-            ops.push(tok)
-        elif tok == "(":
-            ops.push(tok)
-        elif tok == ",":
-            while not ops.is_empty() and ops.peek() != "(":
-                out.append(ops.pop())
-            if ops.is_empty():
-                raise FormulaError("comma outside a function call")
-        elif tok == ")":
-            while not ops.is_empty() and ops.peek() != "(":
-                out.append(ops.pop())
-            if ops.is_empty():
-                raise FormulaError("unbalanced ')'")
-            ops.pop()  # the "("
-            if not ops.is_empty() and ops.peek() in FUNCTIONS:
-                out.append(ops.pop())
-        else:
-            out.append(tok)  # number or variable
-        t.step("token", token=tok, output=list(out), stack=ops.to_list())
-    while not ops.is_empty():
-        top = ops.pop()
-        if top == "(":
-            raise FormulaError("unbalanced '('")
-        out.append(top)
-    t.step("done", output=list(out))
-    return out
-
-
-class ExprNode:
-    __slots__ = ("token", "children", "value", "id")
-
-    def __init__(self, token, children, node_id):
-        self.token = token
-        self.children = children
-        self.value = None
-        self.id = node_id
+    return lib.expr_eval_prefix(list(prefix), env, on(tracer_or_null(tracer)))
 
 
 class ExpressionTree:
-    def __init__(self, root, tracer=None):
-        self.root = root
+    _c = None
+
+    def __init__(self, postfix, tracer=None):
+        """Operand stack: operators pop their arguments and push a new node. O(n)."""
+        self._c = lib.expr_from_postfix(list(postfix))
         self.tracer = tracer_or_null(tracer)
+
+    def __del__(self, _free=lib.expr_free):
+        _free(self._c)
 
     @classmethod
     def from_infix(cls, text, tracer=None):
-        return cls.from_postfix(to_postfix(tokenize(text), tracer), tracer)
+        return cls(to_postfix(text, tracer), tracer)
 
     @classmethod
     def from_postfix(cls, postfix, tracer=None):
-        """Operand stack: operators pop their arguments and push a new node. O(n)."""
-        st = Stack()
-        nid = 0
-        for tok in postfix:
-            nid += 1
-            if tok in OPERATORS or tok in FUNCTIONS:
-                n_args = arity(tok)
-                args = [None] * n_args
-                try:
-                    for k in range(n_args - 1, -1, -1):
-                        args[k] = st.pop()
-                except StackEmpty:
-                    raise FormulaError(f"{tok!r} is missing an operand")
-                st.push(ExprNode(tok, args, nid))
-            else:
-                st.push(ExprNode(tok, [], nid))
-        if len(st) != 1:
-            raise FormulaError("formula does not reduce to one value")
-        return cls(st.pop(), tracer)
+        return cls(postfix, tracer)
 
     def variables(self):
-        out = []
-        self._vars(self.root, out)
-        return out
-
-    def _vars(self, n, out):
-        if not n.children and not _is_number(n.token) and n.token not in out:
-            out.append(n.token)
-        for c in n.children:
-            self._vars(c, out)
+        return fill(lib.expr_variables, self._c)
 
     def evaluate(self, env):
         """Post-order evaluation; every node keeps its value for the breakdown."""
-        return self._eval(self.root, env)
-
-    def _eval(self, n, env):
-        tok = n.token
-        if not n.children:
-            if _is_number(tok):
-                v = float(tok)
-            else:
-                if tok not in env:
-                    raise FormulaError(f"no value for {tok!r}")
-                v = env[tok]
-        else:
-            v = apply_op(tok, [self._eval(c, env) for c in n.children])
-        n.value = v
-        self.tracer.step("eval", node=n.id, token=tok, value=v)
-        return v
+        return lib.expr_evaluate(self._c, env, on(self.tracer))
 
     def to_prefix(self):
         """Pre-order walk (explicit stack): operator first, then its arguments. O(n)."""
-        out, st = [], Stack()
-        st.push(self.root)
-        while not st.is_empty():
-            n = st.pop()
-            out.append(n.token)
-            for k in range(len(n.children) - 1, -1, -1):
-                st.push(n.children[k])
-        return out
+        return fill(lib.expr_to_prefix, self._c)
 
-    def to_infix(self, node=None):
+    def to_infix(self):
         """Infix with only the brackets precedence needs."""
-        return self._infix(node or self.root)
-
-    def _infix(self, n):
-        tok = n.token
-        if not n.children:
-            return tok
-        if tok in FUNCTIONS:
-            return f"{tok}({', '.join(self._infix(c) for c in n.children)})"
-        if tok == "neg":
-            inner = self._infix(n.children[0])
-            return f"-{inner}" if not n.children[0].children else f"-({inner})"
-        p = precedence(tok)
-        left, right = n.children
-        ls, rs = self._infix(left), self._infix(right)
-        lp, rp = precedence(left.token), precedence(right.token)
-        # (a ^ b) ^ c keeps its brackets; a - (b - c) and a / (b * c) keep theirs
-        if lp < p or (lp == p and tok == "^"):
-            ls = f"({ls})"
-        if rp < p or (rp == p and tok != "^" and not (tok in ("+", "*") and right.token == tok)):
-            rs = f"({rs})"
-        return f"{ls} {tok} {rs}"
+        return lib.expr_infix(self._c)
 
     def breakdown(self, env):
         """The top-level terms joined by + (each with its value) and the total.
@@ -316,20 +95,8 @@ class ExpressionTree:
         for the fare panel.
         """
         total = self.evaluate(env)
-        terms = []
-        self._terms(self.root, terms)
-        return {"total": total, "terms": [{"term": self.to_infix(t), "value": t.value} for t in terms]}
-
-    def _terms(self, n, out):
-        if n.token == "+":
-            self._terms(n.children[0], out)
-            self._terms(n.children[1], out)
-        else:
-            out.append(n)
+        return {"total": total, "terms": [{"term": t, "value": v} for t, v in fill(lib.expr_terms, self._c)]}
 
     def snapshot(self):
-        def build(n):
-            return {"id": n.id, "label": n.token, "value": n.value,
-                    "children": [build(c) for c in n.children]}
-
-        return {"type": "tree", "kind": "expression", "infix": self.to_infix(), "root": build(self.root)}
+        return {"type": "tree", "kind": "expression", "infix": self.to_infix(),
+                "root": lib.expr_describe(self._c)}

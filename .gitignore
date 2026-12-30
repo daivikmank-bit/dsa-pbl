@@ -5,6 +5,7 @@ __pycache__/
 .hypothesis/
 node_modules/
 web/dist/
+core/c/build/
 .DS_Store
 data/railfix.db
 data/railfix.db-*

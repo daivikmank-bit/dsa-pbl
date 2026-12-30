@@ -1,4 +1,4 @@
-"""RouteList: a doubly linked list of a train's stops, in order.
+"""RouteList: a doubly linked list of a train's stops, in order. C code: core/c/linked_list.c
 
 Each node holds a stop (any object; the engine stores a dict with station
 code, arrival, departure and km).
@@ -13,97 +13,76 @@ code, arrival, departure and km).
 Space: O(n).
 """
 
+from core._lib import fill, lib, on, ref
 from core.tracer import tracer_or_null
 
 
 class Node:
-    __slots__ = ("value", "prev", "next", "id")
+    """Handle on one C node; it keeps its list alive."""
 
-    def __init__(self, value, node_id):
-        self.value = value
-        self.prev = None
-        self.next = None
-        self.id = node_id
+    __slots__ = ("_c", "_list")
+
+    def __init__(self, c, owner):
+        self._c = c
+        self._list = owner
+
+    value = property(lambda self: lib.rnode_value(self._c))
+    id = property(lambda self: lib.rnode_id(self._c))
+    next = property(lambda self: self._list._node(lib.rnode_next(self._c)))
+    prev = property(lambda self: self._list._node(lib.rnode_prev(self._c)))
+
+    def __eq__(self, other):
+        return isinstance(other, Node) and self._c == other._c
+
+    def __hash__(self):
+        return hash(self._c)
 
 
 class RouteList:
+    _c = None
+
     def __init__(self, key=None, tracer=None):
         # key(value) -> identifier used by find/slice (e.g. station code)
+        self._key = key                  # the C list borrows it, so it must stay alive here
         self.key = key or (lambda v: v)
-        self.head = None
-        self.tail = None
-        self._size = 0
-        self._next_id = 0
+        self._c = lib.route_new(ref(key))
         self.tracer = tracer_or_null(tracer)
 
-    def _new_node(self, value):
-        n = Node(value, self._next_id)
-        self._next_id += 1
-        return n
+    def __del__(self, _free=lib.route_free):
+        _free(self._c)
+
+    def _node(self, c):
+        return None if c is None else Node(c, self)
+
+    def _own(self, node):
+        if node is None:
+            raise ValueError("node is None")
+        if node._list is not self:
+            raise ValueError("node belongs to another list")
+        return node._c
+
+    head = property(lambda self: self._node(lib.route_head(self._c)))
+    tail = property(lambda self: self._node(lib.route_tail(self._c)))
 
     def append_stop(self, value):
         """Add at the end. O(1)."""
-        n = self._new_node(value)
-        if self.tail is None:
-            self.head = self.tail = n
-        else:
-            n.prev = self.tail
-            self.tail.next = n
-            self.tail = n
-        self._size += 1
-        self.tracer.step("append", node=n.id, value=str(self.key(value)))
-        return n
+        return self._node(lib.route_append(self._c, value, on(self.tracer)))
 
     def insert_after(self, node, value):
         """Insert after ``node``. O(1)."""
-        if node is None:
-            raise ValueError("node is None")
-        if node is self.tail:
-            return self.append_stop(value)
-        n = self._new_node(value)
-        n.prev, n.next = node, node.next
-        node.next.prev = n
-        node.next = n
-        self._size += 1
-        self.tracer.step("insert_after", after=node.id, node=n.id, value=str(self.key(value)))
-        return n
+        return self._node(lib.route_insert_after(self._c, self._own(node), value, on(self.tracer)))
 
     def remove(self, node):
         """Unlink ``node``. O(1)."""
-        if node.prev:
-            node.prev.next = node.next
-        else:
-            self.head = node.next
-        if node.next:
-            node.next.prev = node.prev
-        else:
-            self.tail = node.prev
-        node.prev = node.next = None
-        self._size -= 1
-        self.tracer.step("remove", node=node.id)
-        return node.value
+        return lib.route_remove(self._c, self._own(node), on(self.tracer))
 
     def find(self, key_value):
         """First node whose key equals key_value. O(n)."""
-        cur, steps = self.head, 0
-        while cur is not None:
-            steps += 1
-            self.tracer.count("visits")
-            if self.key(cur.value) == key_value:
-                self.tracer.step("find", node=cur.id, found=True, visits=steps)
-                return cur
-            cur = cur.next
-        self.tracer.step("find", found=False, visits=steps)
-        return None
+        return self._node(lib.route_find(self._c, key_value, on(self.tracer)))
 
     def index_of(self, key_value):
         """Position of key_value, or -1. O(n)."""
-        i, cur = 0, self.head
-        while cur is not None:
-            if self.key(cur.value) == key_value:
-                return i
-            cur, i = cur.next, i + 1
-        return -1
+        return lib.route_index_of(self._c, key_value)
 
     def slice(self, from_key, to_key):
         """Stops from from_key to to_key inclusive, if from_key comes first.
@@ -111,45 +90,20 @@ class RouteList:
         Returns a Python list of values, or None if either key is missing or
         the order is wrong. O(n).
         """
-        start = self.find(from_key)
-        if start is None:
-            return None
         out = []
-        cur = start
-        while cur is not None:
-            out.append(cur.value)
-            if self.key(cur.value) == to_key:
-                self.tracer.step("slice", start=start.id, end=cur.id, length=len(out))
-                return out
-            cur = cur.next
-        return None
+        return out if lib.route_slice(self._c, from_key, to_key, out, on(self.tracer)) else None
 
     def to_list(self):
-        out, cur = [], self.head
-        while cur is not None:
-            out.append(cur.value)
-            cur = cur.next
-        return out
+        return fill(lib.route_values, self._c, 0)
 
     def reversed_list(self):
-        out, cur = [], self.tail
-        while cur is not None:
-            out.append(cur.value)
-            cur = cur.prev
-        return out
+        return fill(lib.route_values, self._c, 1)
 
     def __iter__(self):
-        cur = self.head
-        while cur is not None:
-            yield cur.value
-            cur = cur.next
+        return iter(self.to_list())
 
     def __len__(self):
-        return self._size
+        return lib.route_len(self._c)
 
     def snapshot(self):
-        nodes, cur = [], self.head
-        while cur is not None:
-            nodes.append({"id": cur.id, "label": str(self.key(cur.value))})
-            cur = cur.next
-        return {"type": "list", "doubly": True, "nodes": nodes}
+        return {"type": "list", "doubly": True, "nodes": fill(lib.route_labels, self._c)}

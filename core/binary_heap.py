@@ -1,4 +1,5 @@
 """Binary heaps: MinHeap and MaxHeap sharing one array-based base class.
+C code: core/c/binary_heap.c
 
 The heap is a complete binary tree stored in an array:
 parent(i) = (i - 1) // 2, children 2i + 1 and 2i + 2.
@@ -18,6 +19,7 @@ quota waitlist entries, held berths by expiry or simulation events.
 Space: O(n).
 """
 
+from core._lib import HEAP_EMPTY, fill, lib, on, ref
 from core.tracer import tracer_or_null
 
 
@@ -25,143 +27,57 @@ class HeapEmpty(Exception):
     pass
 
 
+lib.set_error_class(HEAP_EMPTY, HeapEmpty)
+
+
 class _BinaryHeap:
     kind = "heap"
+    _c = None
 
     def __init__(self, key=None, tracer=None, label=None):
+        self._key, self._label = key, label    # the C heap borrows key, so it must stay alive here
         self.key = key or (lambda x: x)
         self.label = label or (lambda x: x)
-        self._a = [None] * 8
-        self._n = 0
+        self._c = lib.heap_new(self.kind == "max", ref(key))
         self.tracer = tracer_or_null(tracer)
 
-    # subclasses define which of two keys belongs nearer the top
-    def _before(self, ka, kb):
-        raise NotImplementedError
+    def __del__(self, _free=lib.heap_free):
+        _free(self._c)
 
-    def _higher(self, i, j):
-        """True if item i must sit above item j."""
-        self.tracer.count("comparisons")
-        return self._before(self.key(self._a[i]), self.key(self._a[j]))
-
-    def _swap(self, i, j):
-        self._a[i], self._a[j] = self._a[j], self._a[i]
-        self.tracer.count("swaps")
-        self.tracer.step("swap", i=i, j=j)
-
-    def _sift_up(self, i):
-        while i > 0:
-            p = (i - 1) // 2
-            if self._higher(i, p):
-                self._swap(i, p)
-                i = p
-            else:
-                break
-        return i
-
-    def _sift_down(self, i):
-        n = self._n
-        while True:
-            l, r, best = 2 * i + 1, 2 * i + 2, i
-            if l < n and self._higher(l, best):
-                best = l
-            if r < n and self._higher(r, best):
-                best = r
-            if best == i:
-                return i
-            self._swap(i, best)
-            i = best
-
-    def _grow(self):
-        bigger = [None] * (len(self._a) * 2)
-        for k in range(self._n):
-            bigger[k] = self._a[k]
-        self._a = bigger
-
-    # public API ---------------------------------------------------------
     def push(self, item):
         """O(log n)."""
-        if self._n == len(self._a):
-            self._grow()
-        self._a[self._n] = item
-        self._n += 1
-        self.tracer.step("push", index=self._n - 1, value=_s(self.label(item)))
-        return self._sift_up(self._n - 1)
+        return lib.heap_push(self._c, item, ref(self._label), on(self.tracer))
 
     def pop(self):
         """Remove and return the top item. O(log n)."""
-        if self._n == 0:
-            raise HeapEmpty("pop from empty heap")
-        top = self._a[0]
-        self._n -= 1
-        self._a[0] = self._a[self._n]
-        self._a[self._n] = None
-        self.tracer.step("pop", value=_s(self.label(top)))
-        if self._n:
-            self._sift_down(0)
-        return top
+        return lib.heap_pop(self._c, ref(self._label), on(self.tracer))
 
     def peek(self):
         """O(1)."""
-        if self._n == 0:
-            raise HeapEmpty("peek at empty heap")
-        return self._a[0]
+        return lib.heap_peek(self._c)
 
     def pushpop(self, item):
         """Push then pop, in one sift. O(log n)."""
-        if self._n and self._before(self.key(self._a[0]), self.key(item)):
-            top, self._a[0] = self._a[0], item
-            self._sift_down(0)
-            return top
-        return item
+        return lib.heap_pushpop(self._c, item, on(self.tracer))
 
     def decrease_key(self, i, item):
         """Replace the item at index i with one at least as near the top. O(log n).
 
         For a MinHeap this lowers the key; for a MaxHeap it raises it.
         """
-        if not 0 <= i < self._n:
-            raise IndexError(i)
-        if self._before(self.key(self._a[i]), self.key(item)):
-            raise ValueError("new key would move the item away from the top")
-        self._a[i] = item
-        self.tracer.step("decrease_key", index=i, value=_s(self.label(item)))
-        return self._sift_up(i)
+        return lib.heap_decrease_key(self._c, i, item, ref(self._label), on(self.tracer))
 
     def remove_at(self, i):
         """Remove the item at index i. O(log n)."""
-        if not 0 <= i < self._n:
-            raise IndexError(i)
-        item = self._a[i]
-        self._n -= 1
-        if i != self._n:
-            self._a[i] = self._a[self._n]
-            self._a[self._n] = None
-            j = self._sift_up(i)
-            if j == i:
-                self._sift_down(i)
-        else:
-            self._a[i] = None
-        self.tracer.step("remove_at", index=i, value=_s(self.label(item)))
-        return item
+        return lib.heap_remove_at(self._c, i, ref(self._label), on(self.tracer))
 
     def index_where(self, pred):
         """Index of the first item matching pred, or -1. O(n)."""
-        for k in range(self._n):
-            if pred(self._a[k]):
-                return k
-        return -1
+        return lib.heap_index_where(self._c, pred)
 
     def heapify(self, items):
         """Replace contents with ``items`` and build the heap bottom-up. O(n)."""
-        n = len(items)
-        self._a = [None] * max(8, n)
-        for k in range(n):
-            self._a[k] = items[k]
-        self._n = n
-        for i in range(n // 2 - 1, -1, -1):
-            self._sift_down(i)
-        self.tracer.step("heapify", size=n)
+        lib.heap_heapify(self._c, list(items), on(self.tracer))
 
     @classmethod
     def from_items(cls, items, key=None, tracer=None):
@@ -170,43 +86,35 @@ class _BinaryHeap:
         return h
 
     def is_empty(self):
-        return self._n == 0
+        return lib.heap_len(self._c) == 0
 
     def __len__(self):
-        return self._n
+        return lib.heap_len(self._c)
 
     def items(self):
         """Array order (not sorted). O(n)."""
-        return [self._a[k] for k in range(self._n)]
+        return fill(lib.heap_items, self._c)
 
     def check_invariants(self):
-        for i in range(1, self._n):
-            p = (i - 1) // 2
-            if self._before(self.key(self._a[i]), self.key(self._a[p])):
-                raise AssertionError(f"heap property broken at {i} (parent {p})")
+        lib.heap_check(self._c)
         return True
 
     def snapshot(self):
+        items = self.items()
         return {
             "type": "heap",
             "kind": self.kind,
-            "array": [_s(self.label(self._a[k])) for k in range(self._n)],
-            "keys": [_s(self.key(self._a[k])) for k in range(self._n)],
+            "array": [_s(self.label(x)) for x in items],
+            "keys": [_s(self.key(x)) for x in items],
         }
 
 
 class MinHeap(_BinaryHeap):
     kind = "min"
 
-    def _before(self, ka, kb):
-        return ka < kb
-
 
 class MaxHeap(_BinaryHeap):
     kind = "max"
-
-    def _before(self, ka, kb):
-        return ka > kb
 
 
 def _s(v):
@@ -220,16 +128,9 @@ def _s(v):
 def heap_sort(items, key=None, reverse=False, tracer=None):
     """Return a new list sorted by key: heapify, then pop every item. O(n log n).
 
-    Stable: each item is paired with its input position, so equal keys come out
+    Stable: each item remembers its input position, so equal keys come out
     in the order they went in (also when reverse=True).
     """
-    key = key or (lambda x: x)
-    if reverse:
-        h = MaxHeap(key=lambda e: (e[0], -e[1]), tracer=tracer)
-    else:
-        h = MinHeap(key=lambda e: (e[0], e[1]), tracer=tracer)
-    h.heapify([(key(x), i, x) for i, x in enumerate(items)])
     out = []
-    while not h.is_empty():
-        out.append(h.pop()[2])
+    lib.heap_sort(list(items), ref(key), bool(reverse), out, on(tracer_or_null(tracer)))
     return out

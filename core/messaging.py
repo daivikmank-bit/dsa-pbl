@@ -1,7 +1,8 @@
 """MessageCenter: the passenger messaging system (booking, cancellation, promotion SMS).
+C code: core/c/messaging.c
 
 * outbox:  one queue (circular linked list) of messages waiting to go out, in send order
-* inboxes: HashTable PNR -> bounded queue of that PNR's messages; when an inbox is
+* inboxes: hash table PNR -> bounded queue of that PNR's messages; when an inbox is
            full the oldest message is dequeued to make room
 
 send() enqueues on the outbox; deliver() dequeues every waiting message and
@@ -17,49 +18,56 @@ sent, like an SMS gateway working through its queue.
 Space: O(total messages kept), at most INBOX_LIMIT per PNR.
 """
 
+from core._lib import lib, on
 from core.circular_queue import CircularLinkedQueue
-from core.hash_table import HashTable
 from core.tracer import tracer_or_null
 
 INBOX_LIMIT = 20
 
 
+def _label(m):
+    return f"#{m['id']} {m['kind']} -> {m['to']}"
+
+
 class MessageCenter:
+    _c = None
+
     def __init__(self, inbox_limit=INBOX_LIMIT, tracer=None):
+        if inbox_limit <= 0:
+            raise ValueError("inbox_limit must be positive")
         self.inbox_limit = inbox_limit
-        self.outbox = CircularLinkedQueue(key=_label)
-        self._inboxes = HashTable()
+        self._c = lib.post_new(inbox_limit, id(_label))
         self._next_id = 0
         self.tracer = tracer_or_null(tracer)
+
+    def __del__(self, _free=lib.post_free):
+        _free(self._c)
+
+    @property
+    def outbox(self):
+        return CircularLinkedQueue._borrow(lib.post_outbox(self._c), None, _label, self)
+
+    def _box(self, to):
+        c = lib.post_inbox(self._c, str(to))
+        return None if c is None else CircularLinkedQueue._borrow(c, self.inbox_limit, _label, self)
 
     def send(self, to, kind, text, at=None):
         """Queue a message for one recipient (a PNR). O(1). Returns its id."""
         self._next_id += 1
         msg = {"id": self._next_id, "to": str(to), "kind": kind, "text": text, "at": at, "read": False}
-        self.outbox.enqueue(msg)
+        lib.post_send(self._c, msg)
         self.tracer.step("send", id=msg["id"], to=msg["to"], kind=kind)
         return msg["id"]
 
     def deliver(self):
         """Move every waiting message from the outbox to its inbox, oldest first."""
         delivered = []
-        while not self.outbox.is_empty():
-            msg = self.outbox.dequeue()
-            box = self._inboxes.get(msg["to"])
-            if box is None:
-                box = CircularLinkedQueue(capacity=self.inbox_limit, key=_label)
-                self._inboxes.put(msg["to"], box)
-            if box.is_full():
-                old = box.dequeue()            # bounded inbox: drop the oldest
-                self.tracer.step("drop_oldest", id=old["id"], to=msg["to"])
-            box.enqueue(msg)
-            self.tracer.step("deliver", id=msg["id"], to=msg["to"])
-            delivered.append(msg)
+        lib.post_deliver(self._c, delivered, on(self.tracer))
         return delivered
 
     def inbox(self, to):
         """Messages for one recipient, oldest first."""
-        box = self._inboxes.get(str(to))
+        box = self._box(to)
         return [] if box is None else box.to_list()
 
     def unread(self, to):
@@ -73,15 +81,11 @@ class MessageCenter:
         return len(self.outbox)
 
     def snapshot(self, to=None):
-        box = self._inboxes.get(str(to)) if to is not None else None
+        box = self._box(to) if to is not None else None
         return {
             "type": "messaging",
             "outbox": self.outbox.snapshot(),
             "inbox": None if box is None else box.snapshot(),
-            "recipients": len(self._inboxes),
+            "recipients": lib.post_recipients(self._c),
             "inbox_limit": self.inbox_limit,
         }
-
-
-def _label(m):
-    return f"#{m['id']} {m['kind']} -> {m['to']}"

@@ -27,7 +27,8 @@ backtracking (group seating).
 
 | Folder     | What                                                          |
 | ---------- | ------------------------------------------------------------- |
-| `core/`    | Hand-written data structures (the graded part) + `tracer.py`  |
+| `core/c/`  | Hand-written data structures in C (the graded part)           |
+| `core/`    | Thin Python wrappers over the C code + `tracer.py`            |
 | `engine/`  | Search, Inventory, Allocation, Fare, Booking, Waitlist services |
 | `api/`     | FastAPI app and routers (`/docs` for the API explorer)        |
 | `db/`      | SQLite store: bookings, passengers (status + waitlist order), event log |
@@ -38,6 +39,9 @@ backtracking (group seating).
 | `web/`     | React 18 + Vite + TypeScript UI (D3, Recharts, Framer Motion); structure panels inside each screen |
 
 ## Run
+
+The data structures are C, so a C compiler (gcc or clang) must be installed. The first import of
+`core` compiles `core/c/*.c` into `core/c/build/`, and again whenever a C file changes.
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt

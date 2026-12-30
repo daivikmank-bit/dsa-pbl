@@ -1,4 +1,5 @@
 """SeatMatrix: a 2-D array (coaches x berths) stored in one flat row-major array.
+C code: core/c/array2d.c
 
 Index of (coach, berth) = coach * berths_per_coach + berth.
 
@@ -10,49 +11,40 @@ Index of (coach, berth) = coach * berths_per_coach + berth.
 Total space: O(c * b).
 """
 
+from core._lib import lib, on
 from core.tracer import tracer_or_null
 
 
 class SeatMatrix:
+    _c = None
+
     def __init__(self, coaches, berths_per_coach, fill=None, coach_labels=None, tracer=None):
-        if coaches <= 0 or berths_per_coach <= 0:
-            raise ValueError("dimensions must be positive")
+        self._c = lib.matrix_new(coaches, berths_per_coach, fill)
         self.coaches = coaches
         self.berths = berths_per_coach
-        self._cells = [fill] * (coaches * berths_per_coach)
         self.coach_labels = coach_labels  # e.g. ["S1", "S2"], optional, for snapshots
         self.tracer = tracer_or_null(tracer)
 
-    def _index(self, coach, berth):
-        if not (0 <= coach < self.coaches) or not (0 <= berth < self.berths):
-            raise IndexError(f"({coach}, {berth}) outside {self.coaches}x{self.berths}")
-        return coach * self.berths + berth
+    def __del__(self, _free=lib.matrix_free):
+        _free(self._c)
 
     def get(self, coach, berth):
         """O(1)."""
-        i = self._index(coach, berth)
-        self.tracer.step("get", coach=coach, berth=berth, index=i)
-        return self._cells[i]
+        return lib.matrix_get(self._c, coach, berth, on(self.tracer))
 
     def set(self, coach, berth, value):
         """O(1)."""
-        i = self._index(coach, berth)
-        self.tracer.step("set", coach=coach, berth=berth, index=i)
-        self._cells[i] = value
+        lib.matrix_set(self._c, coach, berth, value, on(self.tracer))
 
     def row(self, coach):
         """All berths of one coach. O(b)."""
-        start = self._index(coach, 0)
-        self.tracer.step("row", coach=coach, start=start, end=start + self.berths - 1)
-        out = [None] * self.berths
-        for b in range(self.berths):
-            out[b] = self._cells[start + b]
+        out = []
+        lib.matrix_row(self._c, coach, out, on(self.tracer))
         return out
 
     def fill(self, value):
         """O(c * b)."""
-        for i in range(len(self._cells)):
-            self._cells[i] = value
+        lib.matrix_fill(self._c, value)
 
     def snapshot(self):
         rows = [self.row(c) for c in range(self.coaches)]

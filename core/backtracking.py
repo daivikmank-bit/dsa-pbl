@@ -1,4 +1,4 @@
-"""Seat a group together by backtracking.
+"""Seat a group together by backtracking. C code: core/c/backtracking.c
 
 The coach is a list of bays; each bay is a list of (berth_number, berth_type).
 ``free`` says which berths are free for the whole stretch being booked.
@@ -17,7 +17,14 @@ passengers to the c berths in a window, O(c! / (c - n)!); pruning, the
 (the tracer reports it). Space: O(n) recursion depth.
 """
 
+import ctypes
+
+from core._lib import lib, on
 from core.tracer import tracer_or_null
+
+
+def _longs(values):
+    return (ctypes.c_long * len(values))(*values)
 
 
 def seat_group(free, bays, passengers, tracer=None, max_calls=50_000):
@@ -31,106 +38,33 @@ def seat_group(free, bays, passengers, tracer=None, max_calls=50_000):
     "bays": [bay indexes], "scope": "same_bay" | "neighbouring_bays" | "same_coach",
     "calls": n} or {"placement": None, "calls": n} if no group seating exists.
     """
-    t = tracer_or_null(tracer)
-    is_free = free if callable(free) else (lambda b: bool(free[b]))
-    n = len(passengers)
+    n, nb = len(passengers), len(bays)
     if n == 0:
         return {"placement": [], "types": [], "span": 0, "bays": [], "scope": "same_bay", "calls": 0}
 
-    # hardest passengers first; remember original positions
-    order = list(range(n))
-    _sort_by_difficulty(order, passengers)
+    # the coach as flat lists, with each bay's start position
+    berths, types, starts = [], [], [0]
+    for bay in bays:
+        for berth, btype in bay:
+            berths.append(berth)
+            types.append(btype)
+        starts.append(len(berths))
+    need = [1 if p.get("need_lower") else 0 for p in passengers]
+    prefs = ["LB" if p.get("need_lower") else p.get("pref") for p in passengers]
 
-    calls = [0]
-    nb = len(bays)
-    for span in range(1, nb + 1):
-        for start in range(0, nb - span + 1):
-            cands = []
-            for b in range(start, start + span):
-                for berth, btype in bays[b]:
-                    if is_free(berth):
-                        cands.append((berth, btype))
-            if len(cands) < n:
-                continue
-            lowers = 0
-            for _, bt in cands:
-                if bt == "LB":
-                    lowers += 1
-            need = 0
-            for p in passengers:
-                if p.get("need_lower"):
-                    need += 1
-            if need > lowers:
-                t.step("prune_window", bays=[start, start + span - 1], reason="not enough lower berths")
-                continue
-            t.step("try_window", bays=[start, start + span - 1], free=len(cands))
-            chosen = [None] * n
-            used = [False] * len(cands)
-            if _place(0, order, passengers, cands, used, chosen, t, calls, max_calls):
-                scope = "same_bay" if span == 1 else ("same_coach" if span == nb else "neighbouring_bays")
-                return {
-                    "placement": [cands[chosen[i]][0] for i in range(n)],
-                    "types": [cands[chosen[i]][1] for i in range(n)],
-                    "span": span,
-                    "bays": list(range(start, start + span)),
-                    "scope": scope,
-                    "calls": calls[0],
-                }
-            if calls[0] >= max_calls:
-                return {"placement": None, "calls": calls[0], "gave_up": True}
-    return {"placement": None, "calls": calls[0]}
-
-
-def _sort_by_difficulty(order, passengers):
-    """Insertion sort: need_lower first, then those with a preference (stable)."""
-
-    def rank(i):
-        p = passengers[i]
-        return 0 if p.get("need_lower") else (1 if p.get("pref") else 2)
-
-    for i in range(1, len(order)):
-        x = order[i]
-        j = i - 1
-        while j >= 0 and rank(order[j]) > rank(x):
-            order[j + 1] = order[j]
-            j -= 1
-        order[j + 1] = x
-
-
-def _place(k, order, passengers, cands, used, chosen, t, calls, max_calls):
-    calls[0] += 1
-    t.count("calls")
-    if k == len(order):
-        return True
-    if calls[0] >= max_calls:
-        return False
-    pi = order[k]
-    p = passengers[pi]
-    pref = "LB" if p.get("need_lower") else p.get("pref")
-    # two passes: preferred berth type first, then the rest
-    for want_pref in (True, False):
-        if want_pref and not pref:
-            continue
-        for ci in range(len(cands)):
-            berth, btype = cands[ci]
-            if want_pref and btype != pref:
-                continue
-            if not want_pref and pref and btype == pref:
-                continue  # already tried in the first pass
-            if used[ci]:
-                t.count("clashes")
-                continue
-            if p.get("need_lower") and btype != "LB":
-                t.step("prune", depth=k, passenger=pi, berth=berth, reason="needs lower berth")
-                t.count("pruned")
-                continue
-            used[ci] = True
-            chosen[pi] = ci
-            t.step("choose", depth=k, passenger=pi, berth=berth, type=btype)
-            if _place(k + 1, order, passengers, cands, used, chosen, t, calls, max_calls):
-                return True
-            used[ci] = False
-            chosen[pi] = None
-            t.step("backtrack", depth=k, passenger=pi, berth=berth)
-            t.count("backtracks")
-    return False
+    placed, info = [], _longs([0, 0, 0])
+    result = lib.seat_search(free if callable(free) else free.__getitem__, berths, types, _longs(starts), nb,
+                             _longs(need), prefs, n, max_calls, placed, info, on(tracer_or_null(tracer)))
+    span, start, calls = info
+    if result == 1:
+        return {
+            "placement": [b for b, _ in placed],
+            "types": [t for _, t in placed],
+            "span": span,
+            "bays": list(range(start, start + span)),
+            "scope": "same_bay" if span == 1 else ("same_coach" if span == nb else "neighbouring_bays"),
+            "calls": calls,
+        }
+    if result == 2:
+        return {"placement": None, "calls": calls, "gave_up": True}
+    return {"placement": None, "calls": calls}

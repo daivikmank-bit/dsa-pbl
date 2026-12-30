@@ -1,9 +1,10 @@
 """BinaryTree: the zone -> division -> station hierarchy, stored as a binary tree.
+C code: core/c/binary_tree.c, traversals in core/c/binary_node.c
 
 Any tree becomes a binary tree with the left-child / right-sibling rule:
 ``left`` points at a node's first child, ``right`` at its next sibling. So every
 node has exactly two pointers however many children it has, and the binary-tree
-operations below (traversals, height, leaf count, mirror) work on it directly.
+operations below (traversals, height, leaf count) work on it directly.
 The tree helpers (add_child, path_to, subtree_count) read it back as the
 railway hierarchy: a node's children are its left child and that child's right chain.
 
@@ -19,26 +20,26 @@ railway hierarchy: a node's children are its left child and that child's right c
 Space: O(n).
 """
 
+from core._lib import fill, lib, on
 from core.bst import binary_snapshot
-from core.circular_queue import CircularLinkedQueue
-from core.stack import Stack
 from core.tracer import tracer_or_null
 
 
 class TreeNode:
-    __slots__ = ("id", "label", "data", "left", "right", "parent")
+    """Handle on one C node; it keeps its tree alive."""
 
-    def __init__(self, node_id, label, data=None):
-        self.id = node_id
-        self.label = label
-        self.data = data
-        self.left = None      # first child
-        self.right = None     # next sibling
-        self.parent = None
+    __slots__ = ("_c", "_tree")
 
-    @property
-    def key(self):            # binary_snapshot labels nodes by .key
-        return self.label
+    def __init__(self, c, tree):
+        self._c = c
+        self._tree = tree
+
+    id = property(lambda self: lib.tnode_id(self._c))
+    label = property(lambda self: lib.tnode_label(self._c))
+    data = property(lambda self: lib.tnode_data(self._c))
+    left = property(lambda self: self._tree._node(lib.tnode_left(self._c)))      # first child
+    right = property(lambda self: self._tree._node(lib.tnode_right(self._c)))    # next sibling
+    parent = property(lambda self: self._tree._node(lib.tnode_parent(self._c)))
 
     def children(self):
         c = self.left
@@ -46,102 +47,70 @@ class TreeNode:
             yield c
             c = c.right
 
+    def __eq__(self, other):
+        return isinstance(other, TreeNode) and self._c == other._c
+
+    def __hash__(self):
+        return hash(self._c)
+
 
 class BinaryTree:
+    _c = None
+
     def __init__(self, root_id="IR", root_label="Indian Railways", tracer=None):
-        self.root = TreeNode(root_id, root_label)
-        self._size = 1
+        self._c = lib.tree_new(root_id, root_label, None)
         self.tracer = tracer_or_null(tracer)
+
+    def __del__(self, _free=lib.tree_free):
+        _free(self._c)
+
+    def _node(self, c):
+        return None if c is None else TreeNode(c, self)
+
+    @property
+    def root(self):
+        return self._node(lib.tree_root(self._c))
 
     def find(self, node_id):
         """Iterative pre-order search. O(n)."""
-        st = Stack()
-        st.push(self.root)
-        while not st.is_empty():
-            n = st.pop()
-            self.tracer.count("visits")
-            if n.id == node_id:
-                return n
-            # push siblings chain reversed so children pop left to right
-            kids = Stack()
-            for c in n.children():
-                kids.push(c)
-            while not kids.is_empty():
-                st.push(kids.pop())
-        return None
+        return self._node(lib.tree_find(self._c, node_id, on(self.tracer)))
+
+    def _need(self, node_id):
+        n = self.find(node_id)
+        if n is None:
+            raise KeyError(node_id)
+        return n
 
     def add_child(self, parent_id, node_id, label=None, data=None):
-        parent = parent_id if isinstance(parent_id, TreeNode) else self.find(parent_id)
-        if parent is None:
-            raise KeyError(parent_id)
-        node = TreeNode(node_id, label if label is not None else str(node_id), data)
-        node.parent = parent
-        if parent.left is None:
-            parent.left = node
-        else:
-            c = parent.left
-            while c.right is not None:
-                c = c.right
-            c.right = node
-        self._size += 1
-        self.tracer.step("add_child", parent=str(parent.id), node=str(node_id))
-        return node
+        parent = parent_id if isinstance(parent_id, TreeNode) else self._need(parent_id)
+        if parent._tree is not self:
+            raise ValueError("parent belongs to another tree")
+        return self._node(lib.tree_add_child(self._c, parent._c, node_id,
+                                             label if label is not None else str(node_id), data,
+                                             on(self.tracer)))
 
     def remove(self, node_id):
         """Detach a node and its subtree. O(n)."""
-        n = self.find(node_id)
-        if n is None or n is self.root:
+        n = self._need(node_id)
+        if n == self.root:
             raise KeyError(node_id)
-        p = n.parent
-        if p.left is n:
-            p.left = n.right
-        else:
-            c = p.left
-            while c.right is not n:
-                c = c.right
-            c.right = n.right
-        self._size -= self._count(n)
-        n.parent = n.right = None
+        lib.tree_detach(self._c, n._c)
         return n
 
     def preorder(self, start=None):
         """Recursive pre-order: list of (depth, node)."""
-        out = []
-        self._pre(start or self.root, 0, out)
-        return out
-
-    def _pre(self, n, depth, out):
-        out.append((depth, n))
-        for c in n.children():
-            self._pre(c, depth + 1, out)
+        rows = fill(lib.tree_preorder, (start or self.root)._c, 0)
+        return [(d, TreeNode(c, self)) for d, c in rows]
 
     def levelorder(self):
-        out, q = [], CircularLinkedQueue()
-        q.enqueue((0, self.root))
-        while not q.is_empty():
-            d, n = q.dequeue()
-            out.append((d, n))
-            for c in n.children():
-                q.enqueue((d + 1, c))
-        return out
-
-    def _count(self, n):
-        total = 1
-        for c in n.children():
-            total += self._count(c)
-        return total
+        return [(d, TreeNode(c, self)) for d, c in fill(lib.tree_levelorder, self._c)]
 
     def subtree_count(self, node_id):
-        n = self.find(node_id)
-        if n is None:
-            raise KeyError(node_id)
-        return self._count(n)
+        return lib.tree_count(self._need(node_id)._c)
 
     def leaves_under(self, node_id):
-        n = self.find(node_id)
-        if n is None:
-            raise KeyError(node_id)
-        return [x for _, x in self.preorder(n) if x.left is None and x is not n]
+        n = self._need(node_id)
+        return [x for _, x in self.preorder(n) if x.left is None and x != n]
 
     def path_to(self, node_id):
         n = self.find(node_id)
@@ -155,11 +124,11 @@ class BinaryTree:
         return path
 
     def __len__(self):
-        return self._size
+        return lib.tree_len(self._c)
 
     def snapshot(self, start=None, max_depth=3):
         def build(n, depth):
-            d = {"id": str(n.id), "label": n.label, "count": self._count(n), "children": []}
+            d = {"id": str(n.id), "label": n.label, "count": lib.tree_count(n._c), "children": []}
             if depth < max_depth:
                 d["children"] = [build(c, depth + 1) for c in n.children()]
             return d
@@ -169,86 +138,30 @@ class BinaryTree:
 
     # binary-tree operations (on the left / right pointers) -----------------------------
     def binary_preorder(self):
-        """Node, left, right. Iterative with a stack. O(n)."""
-        out, st = [], Stack()
-        st.push(self.root)
-        while not st.is_empty():
-            n = st.pop()
-            out.append(n.id)
-            if n.right is not None:
-                st.push(n.right)
-            if n.left is not None:
-                st.push(n.left)
-        return out
+        """Node, left, right. O(n)."""
+        return fill(lib.tree_walk, self._c, 1)
 
     def binary_inorder(self):
         """Left, node, right. O(n)."""
-        out, st, cur = [], Stack(), self.root
-        while cur is not None or not st.is_empty():
-            while cur is not None:
-                st.push(cur)
-                cur = cur.left
-            cur = st.pop()
-            out.append(cur.id)
-            cur = cur.right
-        return out
+        return fill(lib.tree_walk, self._c, 0)
 
     def binary_postorder(self):
         """Left, right, node. O(n)."""
-        rev, st = Stack(), Stack()
-        st.push(self.root)
-        while not st.is_empty():
-            n = st.pop()
-            rev.push(n.id)
-            if n.left is not None:
-                st.push(n.left)
-            if n.right is not None:
-                st.push(n.right)
-        out = []
-        while not rev.is_empty():
-            out.append(rev.pop())
-        return out
+        return fill(lib.tree_walk, self._c, 2)
 
     def binary_levelorder(self):
         """Breadth first over left / right pointers, with the lab queue. O(n)."""
-        out, q = [], CircularLinkedQueue()
-        q.enqueue(self.root)
-        while not q.is_empty():
-            n = q.dequeue()
-            out.append(n.id)
-            if n.left is not None:
-                q.enqueue(n.left)
-            if n.right is not None:
-                q.enqueue(n.right)
-        return out
+        return fill(lib.tree_walk, self._c, 3)
 
     def binary_height(self):
         """Edges on the longest root-to-leaf path of the binary form. O(n)."""
-        best, st = 0, Stack()
-        st.push((self.root, 0))
-        while not st.is_empty():
-            n, d = st.pop()
-            if d > best:
-                best = d
-            for c in (n.left, n.right):
-                if c is not None:
-                    st.push((c, d + 1))
-        return best
+        return lib.bin_height(lib.tree_root(self._c))
 
     def count_leaves(self):
         """Binary leaves (no left, no right). O(n)."""
-        total, st = 0, Stack()
-        st.push(self.root)
-        while not st.is_empty():
-            n = st.pop()
-            if n.left is None and n.right is None:
-                total += 1
-            for c in (n.left, n.right):
-                if c is not None:
-                    st.push(c)
-        return total
+        return lib.bin_count_leaves(lib.tree_root(self._c))
 
     def binary_snapshot(self, max_nodes=120):
         """The tree as the binary tree it is stored as: children [left = first child, right = next sibling]."""
-        return {"type": "tree", "kind": "binary", "size": self._size, "height": self.binary_height(),
-                "root": binary_snapshot(self.root, max_nodes)}
+        return {"type": "tree", "kind": "binary", "size": len(self), "height": self.binary_height(),
+                "root": binary_snapshot(lib.tree_root(self._c), max_nodes)}
