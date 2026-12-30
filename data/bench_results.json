@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29",
+ "generated": "2026-12-30",
  "machine": "Darwin arm64, Python 3.14.7",
  "sizes": [
   1000,
@@ -15,34 +15,34 @@
    "op": "get(PNR)",
    "complexity": "O(1) average",
    "naive": "linear scan of a list",
-   "note": "Flat as promised: lookups cost the same at 1k and 100k.",
+   "note": "A lookup takes about 1.3 probes at 1k, 10k and 100k. Any extra time at 100k is memory: the bigger table no longer fits in the CPU's fastest cache.",
    "rows": [
     {
      "n": 1000,
-     "build_ms": 19.7,
-     "op_us": 11.058,
-     "naive_us": 17.853
+     "build_ms": 0.34,
+     "op_us": 0.315,
+     "naive_us": 4.997
     },
     {
      "n": 10000,
-     "build_ms": 194.3,
-     "op_us": 34.382,
-     "naive_us": 332.938
+     "build_ms": 3.48,
+     "op_us": 0.32,
+     "naive_us": 49.979
     },
     {
      "n": 100000,
-     "build_ms": 1743.1,
-     "op_us": 7.0,
-     "naive_us": 1790.013
+     "build_ms": 37.54,
+     "op_us": 0.442,
+     "naive_us": 487.966
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 0.63,
+    "measured": 1.4,
     "expected": 1.0,
     "naive_to": 100000,
-    "naive_measured": 100.3,
+    "naive_measured": 97.7,
     "naive_expected": 100.0
    }
   },
@@ -56,30 +56,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 8.97,
-     "op_us": 4.836,
-     "naive_us": 17.181
+     "build_ms": 0.5,
+     "op_us": 0.461,
+     "naive_us": 9.237
     },
     {
      "n": 10000,
-     "build_ms": 107.57,
-     "op_us": 4.809,
-     "naive_us": 173.336
+     "build_ms": 5.78,
+     "op_us": 0.567,
+     "naive_us": 71.66
     },
     {
      "n": 100000,
-     "build_ms": 1211.07,
-     "op_us": 5.134,
-     "naive_us": 2353.398
+     "build_ms": 39.7,
+     "op_us": 0.437,
+     "naive_us": 513.438
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.06,
+    "measured": 0.95,
     "expected": 1.0,
     "naive_to": 100000,
-    "naive_measured": 137.0,
+    "naive_measured": 55.6,
     "naive_expected": 100.0
    }
   },
@@ -93,30 +93,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 0.65,
-     "op_us": 0.991,
-     "naive_us": 73.253
+     "build_ms": 0.26,
+     "op_us": 0.419,
+     "naive_us": 14.458
     },
     {
      "n": 10000,
-     "build_ms": 8.99,
-     "op_us": 1.659,
-     "naive_us": 675.153
+     "build_ms": 2.46,
+     "op_us": 0.406,
+     "naive_us": 158.648
     },
     {
      "n": 100000,
-     "build_ms": 67.69,
-     "op_us": 1.136,
-     "naive_us": 7596.45
+     "build_ms": 23.68,
+     "op_us": 0.407,
+     "naive_us": 1618.618
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.15,
+    "measured": 0.97,
     "expected": 1.0,
     "naive_to": 100000,
-    "naive_measured": 103.7,
+    "naive_measured": 112.0,
     "naive_expected": 100.0
    }
   },
@@ -130,30 +130,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 1.75,
-     "op_us": 14.14,
-     "naive_us": 42.158
+     "build_ms": 0.31,
+     "op_us": 0.757,
+     "naive_us": 11.764
     },
     {
      "n": 10000,
-     "build_ms": 21.34,
-     "op_us": 17.914,
-     "naive_us": 485.017
+     "build_ms": 3.17,
+     "op_us": 0.817,
+     "naive_us": 124.968
     },
     {
      "n": 100000,
-     "build_ms": 184.85,
-     "op_us": 18.17,
-     "naive_us": 2588.2
+     "build_ms": 32.07,
+     "op_us": 0.952,
+     "naive_us": 1406.096
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.29,
+    "measured": 1.26,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 61.4,
+    "naive_measured": 119.5,
     "naive_expected": 100.0
    }
   },
@@ -167,30 +167,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 2.85,
-     "op_us": 2.705,
-     "naive_us": 4.621
+     "build_ms": 0.51,
+     "op_us": 0.536,
+     "naive_us": 2.418
     },
     {
      "n": 10000,
-     "build_ms": 40.6,
-     "op_us": 3.877,
-     "naive_us": 40.369
+     "build_ms": 5.69,
+     "op_us": 0.559,
+     "naive_us": 21.439
     },
     {
      "n": 100000,
-     "build_ms": 610.61,
-     "op_us": 5.627,
-     "naive_us": 467.411
+     "build_ms": 136.81,
+     "op_us": 1.003,
+     "naive_us": 354.535
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 2.08,
+    "measured": 1.87,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 101.1,
+    "naive_measured": 146.6,
     "naive_expected": 100.0
    }
   },
@@ -204,30 +204,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 2.96,
-     "op_us": 52.238,
-     "naive_us": 26.687
+     "build_ms": 0.77,
+     "op_us": 2.824,
+     "naive_us": 11.848
     },
     {
      "n": 10000,
-     "build_ms": 45.36,
-     "op_us": 43.522,
-     "naive_us": 214.14
+     "build_ms": 6.27,
+     "op_us": 1.693,
+     "naive_us": 118.259
     },
     {
      "n": 100000,
-     "build_ms": 541.73,
-     "op_us": 46.78,
-     "naive_us": 2129.201
+     "build_ms": 70.55,
+     "op_us": 2.521,
+     "naive_us": 1125.159
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 0.9,
+    "measured": 0.89,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 79.8,
+    "naive_measured": 95.0,
     "naive_expected": 100.0
    }
   },
@@ -241,30 +241,30 @@
    "rows": [
     {
      "n": 1000,
-     "build_ms": 3.59,
-     "op_us": 8.233,
-     "naive_us": 25.617
+     "build_ms": 0.56,
+     "op_us": 0.906,
+     "naive_us": 12.861
     },
     {
      "n": 10000,
-     "build_ms": 55.02,
-     "op_us": 10.72,
-     "naive_us": 228.017
+     "build_ms": 7.0,
+     "op_us": 1.181,
+     "naive_us": 136.289
     },
     {
      "n": 100000,
-     "build_ms": 721.17,
-     "op_us": 25.52,
-     "naive_us": 2318.313
+     "build_ms": 82.21,
+     "op_us": 1.537,
+     "naive_us": 1111.289
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 3.1,
+    "measured": 1.7,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 90.5,
+    "naive_measured": 86.4,
     "naive_expected": 100.0
    }
   },
@@ -274,34 +274,34 @@
    "op": "range_add / query_max",
    "complexity": "O(log n)",
    "naive": "loop over the range",
-   "note": "At 1k the plain loop is about as fast: random ranges are short and the tree pays for recursion. From 10k on the tree wins, by a margin that grows with n.",
+   "note": "The tree visits O(log n) nodes however long the range is; the plain loop touches every position in it, so the gap widens as n grows.",
    "rows": [
     {
      "n": 1000,
-     "build_ms": 0.39,
-     "op_us": 9.654,
-     "naive_us": 7.656
+     "build_ms": 0.02,
+     "op_us": 0.506,
+     "naive_us": 3.969
     },
     {
      "n": 10000,
-     "build_ms": 3.61,
-     "op_us": 13.79,
-     "naive_us": 86.666
+     "build_ms": 0.08,
+     "op_us": 0.54,
+     "naive_us": 44.131
     },
     {
      "n": 100000,
-     "build_ms": 37.56,
-     "op_us": 18.64,
-     "naive_us": 832.256
+     "build_ms": 0.97,
+     "op_us": 0.712,
+     "naive_us": 428.38
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.93,
+    "measured": 1.41,
     "expected": 1.67,
     "naive_to": 100000,
-    "naive_measured": 108.7,
+    "naive_measured": 107.9,
     "naive_expected": 100.0
    }
   },
@@ -316,29 +316,29 @@
     {
      "n": 1000,
      "build_ms": null,
-     "op_us": 8.252,
-     "naive_us": 10.559
+     "op_us": 0.264,
+     "naive_us": 5.487
     },
     {
      "n": 10000,
      "build_ms": null,
-     "op_us": 10.978,
-     "naive_us": 113.798
+     "op_us": 0.342,
+     "naive_us": 58.974
     },
     {
      "n": 100000,
      "build_ms": null,
-     "op_us": 15.351,
+     "op_us": 0.447,
      "naive_us": null
     }
    ],
    "growth": {
     "from": 1000,
     "to": 100000,
-    "measured": 1.86,
+    "measured": 1.69,
     "expected": 1.67,
     "naive_to": 10000,
-    "naive_measured": 10.8,
+    "naive_measured": 10.7,
     "naive_expected": 10.0
    }
   }
@@ -346,29 +346,29 @@
  "sorted_inserts": [
   {
    "n": 500,
-   "balanced_ms": 1.71,
-   "bst_ms": 29.36,
+   "balanced_ms": 0.11,
+   "bst_ms": 1.63,
    "balanced_height": 8,
    "bst_height": 499
   },
   {
    "n": 1000,
-   "balanced_ms": 3.66,
-   "bst_ms": 114.56,
+   "balanced_ms": 0.2,
+   "bst_ms": 6.23,
    "balanced_height": 9,
    "bst_height": 999
   },
   {
    "n": 2000,
-   "balanced_ms": 7.79,
-   "bst_ms": 462.92,
+   "balanced_ms": 0.42,
+   "bst_ms": 24.03,
    "balanced_height": 10,
    "bst_height": 1999
   },
   {
    "n": 4000,
-   "balanced_ms": 16.63,
-   "bst_ms": 1849.03,
+   "balanced_ms": 0.87,
+   "bst_ms": 98.16,
    "balanced_height": 11,
    "bst_height": 3999
   }

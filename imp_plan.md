@@ -23,13 +23,14 @@ RailFix is a train booking system modelled on IRCTC. It fixes five well-known bo
 
 **Assumptions** (change these if they don’t match your course)
 
-- Data structures are written in **Python 3.11** with no library heaps, trees or queues (`heapq`, `bisect`, `collections.deque`, `sortedcontainers` are banned in `core/`). If Sir requires C++, only the `core/` layer changes; the API and UI stay the same.
+- Data structures are written in **C** (`core/c/`), with no library heaps, trees or queues. Thin Python wrappers in `core/` let the rest of the app call them; `heapq`, `bisect`, `collections.deque` and `sortedcontainers` are banned there too.
+- A C compiler (gcc or clang) is installed on the demo laptop. The C code compiles itself the first time the app runs.
 - Team of 3–4 students, about **6 weeks** to demo day.
 - Everything runs offline on one laptop on demo day.
 
 ## Architecture and tech stack
 
-RailFix has four layers. Only `core/` holds data structures, so it is the part Sir grades, and it can be swapped for C++ without touching the rest.
+RailFix has four layers. Only `core/` holds data structures, so it is the part Sir grades. The structures were first written in Python and then moved to C without changing the engine, API or UI.
 
 ```mermaid
 flowchart TD
@@ -37,7 +38,7 @@ flowchart TD
     API["FastAPI routers (api/)<br/>/stations /trains /routes /booking /pnr /tatkal /admin /demo"]
     ENG["Booking engine services (engine/)<br/>Search, Inventory, Allocation, Fare, Booking, Waitlist, Tatkal, Admin"]
     DATA[("Seed JSON (data/)<br/>40 stations, 25 trains")]
-    CORE["Hand-written data structures (core/)<br/>the graded part"]
+    CORE["Hand-written data structures in C (core/c/)<br/>with Python wrappers (core/)<br/>the graded part"]
     UI -->|"REST + JSON: result + inspector snapshot"| API
     API -->|"calls services only"| ENG
     DATA -->|"loaded at startup"| ENG
@@ -46,7 +47,8 @@ flowchart TD
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Data structures | Python 3.11, standard library only | Readable for the viva; easy to test |
+| Data structures | C, standard library only | Pointers, structs and memory are handled by hand; fast |
+| C to Python link | `ctypes` wrappers in `core/*.py`, plus `core/c/item_hooks.c` | The rest of the app uses the structures like normal Python classes |
 | Backend | FastAPI + Uvicorn | Small, fast, automatic API docs at `/docs` for the demo |
 | Frontend | React 18 + Vite + TypeScript | Fast reloads, typed API calls |
 | Visuals | D3 (trees, heaps, graphs), Leaflet (map), Recharts (charts), Framer Motion (animations) | Each fits one job |
@@ -57,7 +59,8 @@ flowchart TD
 
 ```
 railfix/
-├── core/            # 27 structures + tracer.py (one file per structure)
+├── core/            # Python wrappers + tracer.py (one file per structure)
+│   └── c/           # the data structures in C, shared header rf.h
 ├── engine/          # search, inventory, allocation, fare, booking, waitlist, tatkal, admin
 ├── api/
 │   ├── main.py
@@ -79,7 +82,7 @@ The `core/` package holds 27 hand-written structures and algorithms. Each one ha
 
 **Rules every class follows**
 
-1. No built-in data structures beyond plain Python lists used as raw arrays and dicts used only for seed loading.
+1. The C code uses only structs, pointers and arrays it allocates itself. Every structure has a free function, called when its Python wrapper is deleted.
 2. Every class has `snapshot()`, which returns a JSON-safe picture of its current state for the DS Inspector.
 3. Every mutating method pushes steps to a shared `Tracer` (for example `{"op":"rotate_left","node":12}`), so the UI can replay an operation step by step.
 4. Every class has a docstring with the time and space complexity of each method, and a unit test file.

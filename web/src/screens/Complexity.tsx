@@ -89,7 +89,7 @@ export default function Complexity() {
         <>
           <p className="muted no-print">
             Measured by <code>scripts/bench.py</code> on {bench.generated} ({bench.machine}). Time per operation in µs, log
-            scales. <span style={{ color: OURS }}>■ RailFix structure</span> <span style={{ color: NAIVE }}>■ naive list version</span>
+            scales. <span style={{ color: OURS }}>■ RailFix structure</span> <span style={{ color: NAIVE }}>■ naive Python list version</span>
           </p>
           <div className="bench-grid no-print">
             {bench.benchmarks.map((b) => <BenchCard key={b.id} b={b} />)}
