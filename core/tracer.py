@@ -1,9 +1,9 @@
 """Tracer: records the steps a data structure takes so the DS Inspector can replay them.
 
 Every mutating (and most querying) method in ``core/`` calls ``tracer.step(...)``
-with a small JSON-safe dict such as ``{"op": "rotate_left", "node": 12}`` and
+with a small JSON-safe dict such as ``{"op": "swap", "i": 0, "j": 2}`` and
 ``tracer.count("comparisons")`` for the operation card in the UI
-("AVL insert: O(log n), 4 comparisons, 1 rotation").
+("heap push: O(log n), 4 comparisons, 3 swaps").
 
 A structure built without a tracer uses ``NULL_TRACER``, which ignores
 everything, so benchmarks are not slowed down by tracing.

@@ -2,7 +2,7 @@
 
     python scripts/cli.py suggest ben
     python scripts/cli.py search NDLS BPL 2027-01-15 [--sort duration]
-    python scripts/cli.py routes ASR MYS [--mode cheapest]
+    python scripts/cli.py routes ASR MYS
     python scripts/cli.py demo          # book -> fill up -> waitlist -> cancel -> promote
 
 State lives in memory, so book/cancel/promote are shown together by `demo`.
@@ -62,8 +62,8 @@ def demo(rf):
         show_booking(rf.booking.status(w["pnr"])[0])
 
     rows, _ = rf.booking.bookings_between(date, date)
-    print(f"\n5. B+ tree range query {date}: {len(rows)} bookings; "
-          f"Fenwick revenue that day: Rs {rf.booking.daily_revenue.value((rf.booking._day_index(date)))}")
+    print(f"\n5. BST date-range query {date}: {len(rows)} bookings; "
+          f"revenue that day (daily totals array): Rs {rf.booking.daily_revenue.value((rf.booking._day_index(date)))}")
 
 
 def main():
@@ -73,7 +73,7 @@ def main():
     s = sub.add_parser("search"); s.add_argument("frm"); s.add_argument("to"); s.add_argument("date")
     s.add_argument("--sort", default="departure")
     s = sub.add_parser("routes"); s.add_argument("frm"); s.add_argument("to")
-    s.add_argument("--mode", default="fastest")
+    s.add_argument("--mode", default="fewest_changes", choices=["fewest_changes"])
     sub.add_parser("demo")
     args = ap.parse_args()
     rf = RailFix()
